@@ -261,7 +261,7 @@ host entry, the connection reached the prompt at the start of this post.
 
 The image assembler ended at **113 lines of Bash**, plus small configuration
 files and operating instructions. The
-[replacement commit, 728e014](https://github.com/BOPOHA/BPI-M4-IMAGE/commit/728e014928cab4dbd623e909fa4592484bd78c0c),
+[replacement commit, 728e014](https://github.com/BOPOHA/BPI-M4-IMAGE/commit/728e014928cab4dbd623e909fa4592484bd78c0c)
 includes the complete diff and my account of the debugging process in its commit
 message. It removes more than 5,000 lines from the previous workflow, mostly locks, manifests, helper code
 and old documentation. That deletion count measures repository reduction;
