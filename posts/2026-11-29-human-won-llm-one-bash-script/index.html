@@ -1,0 +1,125 @@
+<!doctype html><html><head lang=en><meta charset=utf-8><meta http-equiv=X-UA-Compatible content="IE=edge"><title>The Human Won: How I Argued an LLM Down to One Bash Script - No.Try not. Do… or do not. There is no try.</title><meta name=viewport content="width=device-width,initial-scale=1"><meta name=description content="An ARM board, GPT-6.1-sol, a Gemini review, and a stubborn human: why small experiments beat another layer of image-builder architecture."><meta property="og:image" content="https://blog.vorona.me/"><meta property="og:url" content="https://blog.vorona.me/posts/2026-11-29-human-won-llm-one-bash-script/"><meta property="og:site_name" content="No.Try not. Do… or do not. There is no try."><meta property="og:title" content="The Human Won: How I Argued an LLM Down to One Bash Script"><meta property="og:description" content="An ARM board, GPT-6.1-sol, a Gemini review, and a stubborn human: why small experiments beat another layer of image-builder architecture."><meta property="og:locale" content="en_US"><meta property="og:type" content="article"><meta property="article:section" content="posts"><meta property="article:published_time" content="2026-11-29T00:00:00+00:00"><meta property="article:modified_time" content="2026-11-29T00:00:00+00:00"><meta property="article:tag" content="Ai"><meta property="article:tag" content="Llm"><meta property="article:tag" content="Linux"><meta property="article:tag" content="Bash"><meta property="article:tag" content="Fedora"><meta property="article:tag" content="Embedded"><meta name=twitter:card content="summary"><meta name=twitter:title content="The Human Won: How I Argued an LLM Down to One Bash Script"><meta name=twitter:description content="An ARM board, GPT-6.1-sol, a Gemini review, and a stubborn human: why small experiments beat another layer of image-builder architecture."><link href=https://blog.vorona.me/css/fonts.2c2227b81b1970a03e760aa2e6121cd01f87c88586803cbb282aa224720a765f.css rel=stylesheet><link rel=stylesheet type=text/css media=screen href=https://blog.vorona.me/css/main.a87126a5d38398207e58225b2d1a9faf97f546982f44b3ffb9715a264da36c90.css></head><body><div class=content><header><div class=main><a href=https://blog.vorona.me/>No.Try not. Do… or do not. There is no try.</a></div><nav><a href=https://blog.vorona.me/>Home</a>
+<a href=https://blog.vorona.me/posts/>All posts</a>
+<a href=https://blog.vorona.me/tags/>Tags</a></nav></header><main><article><div class=post-container><div class=post-content><div class=title><h1 class=title>The Human Won: How I Argued an LLM Down to One Bash Script</h1><div class=meta>Posted on Nov 29, 2026</div></div><section class=body><p>The most convincing answer in this entire conversation was a shell prompt:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>[fedora@bpi-m4 ~]$
+</span></span></code></pre></div><p>That was my SSH prompt on a Banana Pi M4, running Fedora from an image built
+by one Bash script. My public key was already inside the image. Ethernet had
+an address. The board had booted.</p><p>Getting there required kernel work, bootloader work, RPM packaging, and quite
+a lot of conversation with an LLM. But the surprisingly difficult part was
+persuading the assistant that the <strong>image builder itself could be simple</strong>.</p><p>I had to ask it to stop. I had to make the task smaller. I had to ask what
+individual lines were doing. And I had to run experiments that contradicted
+the explanation for why those lines were supposedly necessary.</p><p>I use AI coding tools because they help me get work done. This is a story
+about one time the human had to keep control of what “done” meant.</p><h2 id=i-wanted-an-image-the-repository-had-other-ambitions>I wanted an image. The repository had other ambitions.</h2><p>The hardware is the original Banana Pi M4: Realtek RTD1395, ARM64, 2 GiB of
+RAM. My build laptop is Intel. The board runs a modern SPI loader that reads
+an extlinux configuration and loads a kernel, DTB and initramfs from the SD
+card.</p><p>There were three jobs, and I had already separated their repositories:</p><table><thead><tr><th>Repository</th><th>Job</th></tr></thead><tbody><tr><td><a href=https://github.com/BOPOHA/BPI-M4-COPR>BPI-M4-COPR</a></td><td>Package the kernel and board tools; build natively on ARM64 in COPR</td></tr><tr><td><a href=https://github.com/BOPOHA/BPI-M4-SPI>BPI-M4-SPI</a></td><td>Maintain the SPI bootloader</td></tr><tr><td><a href=https://github.com/BOPOHA/BPI-M4-IMAGE>BPI-M4-IMAGE</a></td><td>Install those packages into an SD-card image</td></tr></tbody></table><p>The historical work stayed in
+<a href=https://github.com/BOPOHA/BPI-M4-fc>BPI-M4-fc</a>.</p><p>That separation should have made IMAGE the boring repository. It did not
+need to compile a kernel. It did not need to build U-Boot. It needed to put
+an operating system and already-built board packages on a filesystem.</p><p>Instead, the workflow had accumulated an appliance, wrapper scripts, JSON
+requests, package locks, generated manifests and checks around the inputs
+and outputs. Some mechanisms addressed real concerns. Together they made a
+small, board-specific task harder to understand than I wanted it to be.</p><p>I first questioned the Python scripts. The assistant helped replace them
+with Bash and jq. That was progress, but I was still looking at too much
+machinery. A Python program translated into several shell programs can
+remain the same complicated design.</p><p>I was asking for a smaller job, not only a different language.</p><h2 id=i-even-asked-another-model-to-help-me-ask>I even asked another model to help me ask</h2><p>I asked GPT-6.1-sol directly to simplify the builder. I also asked Gemini to
+review the approach and produce a prompt for GPT-6.1-sol.</p><p>The resulting review described a single-script RPM image builder. It covered
+loop devices, partitions, RPM bootstrap, cross-architecture scriptlets,
+cleanup and the boundary between image assembly and compilation.</p><p>There were useful points in it. In particular, the Intel laptop still needed
+a way to execute ARM64 package scriptlets: <code>--forcearch=aarch64</code> selects
+packages, but does not make the CPU execute their binaries. QEMU binfmt
+registration mattered.</p><p>But the review also said it had not been able to inspect the repositories.
+That limitation mattered more than the polish of the proposed plan. Partition
+selection, boot files and package names were facts in my checkout, not things
+another model could establish by writing a confident specification.</p><p>Having a second model explain the idea did not end the argument. The useful
+turn came when I stopped asking for an architecture review and asked for a
+small experiment.</p><h2 id=stop>“Stop.”</h2><p>At one point I wrote:</p><blockquote><p>stop.</p></blockquote><p>Then:</p><blockquote><p>it is not what i expect for.</p></blockquote><p>My next request was deliberately plain. Make a 1 GiB file. Attach a loop
+device. Create two partitions. Mount them and the filesystems needed for
+chroot. Install a few Fedora core packages. Sync. Unmount.</p><p>I knew the basic RPM-rootfs approach from previous work. I did not need the
+assistant to rediscover a general image-building platform. I needed a
+proof of concept I could read and run.</p><p>We moved in small steps: the initial Bash proof of concept, ARM64 support,
+and then the actual COPR board packages. First one small working thing,
+then the next, then the next. These were incremental experiments in the
+same workflow, rather than three new frameworks.</p><p>That changed the questions. Instead of “does this architecture cover all the
+concerns?”, I could ask “what happened when I executed this operation?”</p><p>The answer came from my terminal.</p><h2 id=the-workaround-that-survived-only-until-i-removed-it>The workaround that survived only until I removed it</h2><p>One build stopped at explicit RPM database initialization:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>error: can&#39;t create transaction lock on .../.rpm.lock (Permission denied)
+</span></span></code></pre></div><p>We removed that separate initialization command and let DNF initialize the
+target database during its first installation. The subsequent build passed
+that point. We did not need to settle every detail of the helper&rsquo;s permission
+failure to test the smaller path.</p><p>Another part of the script downloaded <code>bash</code>, <code>systemd-sysusers</code> and their
+dependencies, then extracted the RPM payloads into the empty root filesystem
+before doing a normal installation.</p><p>The explanation sounded reasonable: package scriptlets may need a shell or
+sysusers inside the target before they can run. I asked why this particular
+workflow needed the extraction. The assistant eventually acknowledged that
+we had not established that the current DNF installation required it.</p><p>So I asked for the workaround to be removed, <strong>without committing</strong>, and
+ran the script again. I wanted to see the actual error.</p><p>There was no error. The build finished.</p><p>That experiment established a narrow, useful fact: with our selected Fedora
+packages, DNF version and ARM64 execution setup, the preliminary extraction
+was unnecessary. It did not prove that every RPM bootstrap on every system
+works the same way. It gave us enough evidence to delete our workaround.</p><p>This is where my old habit of rubber duck debugging helped. Explain the
+line. Explain its consumer. Explain what fails without it. Then, when the
+answer is still a hypothesis, test the hypothesis.</p><p>The model was the duck, the implementer and sometimes the source of the
+hypothesis. I still had to ask the question.</p><h2 id=the-board-found-a-real-missing-dependency>The board found a real missing dependency</h2><p>The first image reached Fedora. Linux started all four CPUs, saw roughly
+1.9 GiB of usable RAM in Server mode, mounted the SD root read/write and
+started SSH.</p><p>Then the serial login failed:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>Timed out waiting for device dev-ttyS0.device - /dev/ttyS0.
+</span></span><span style=display:flex><span>Dependency failed for serial-getty@ttyS0.service.
+</span></span></code></pre></div><p>The kernel was already printing to the serial port. But the minimal package
+list was missing <code>systemd-udev</code>, which systemd needed for normal device
+discovery. We added it and rebuilt.</p><p>The next boot found <code>ttyS0</code>, started the getty and gave me an automatic root
+UART shell. NetworkManager also obtained an Ethernet DHCP address.</p><p>That addition earned its place. There was an observed failure, a specific
+missing component and a successful test after adding it.</p><p>Simplicity did not mean insisting that dependencies are unnecessary. It meant
+making their purpose visible.</p><h2 id=the-empty-partition-and-the-confident-wrong-answer>The empty partition and the confident wrong answer</h2><p>We still had a 64 MiB FAT partition, inherited from the initial two-partition
+experiment. It was mounted at <code>/mnt/boot-fat</code> during the build. Nothing was
+copied into it.</p><p>The kernel bundles and extlinux configuration were under <code>/boot</code> on ext4.
+I asked whether we needed the FAT partition at all.</p><p>Initially, the assistant said removing it would require changing the SPI
+loader because the loader booted partition 2. The boot log did say
+<code>mmc 0:2</code>, which made that explanation sound plausible.</p><p>But when we inspected the SPI source, it already looped over partitions,
+looking for <code>/boot/extlinux/extlinux.conf</code>. It took the root PARTUUID and SD
+write bounds from whichever partition contained that file.</p><p>The log described the partition it had found. It was not evidence of a
+hard-coded partition number.</p><p>We removed FAT and built one ext4 partition, starting at 1 MiB. The board
+booted again:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>mmcblk0     29.2G disk
+</span></span><span style=display:flex><span>└─mmcblk0p1 1023M part /
+</span></span></code></pre></div><p>No SPI update was needed for that test. The card&rsquo;s remaining capacity stayed
+unallocated; image generation and later filesystem expansion are separate
+operations.</p><p>Reading a few lines of the actual source settled a question that several
+paragraphs of explanation had made more confusing.</p><h2 id=a-directory-of-files-beat-another-configuration-language>A directory of files beat another configuration language</h2><p>Once UART and Ethernet worked, I wanted my SSH key in the image. We already
+had an environment variable for a public-key file, but I wanted a more
+ordinary way to supply configuration.</p><p>The final layout uses two directories:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>system-config/
+</span></span><span style=display:flex><span>└── etc/
+</span></span><span style=display:flex><span>    ├── hostname
+</span></span><span style=display:flex><span>    ├── NetworkManager/system-connections/wired.nmconnection
+</span></span><span style=display:flex><span>    ├── systemd/system/serial-getty@ttyS0.service.d/autologin.conf
+</span></span><span style=display:flex><span>    └── yum.repos.d/
+</span></span><span style=display:flex><span>        ├── fedora.repo
+</span></span><span style=display:flex><span>        └── bpi-m4.repo
+</span></span><span style=display:flex><span>
+</span></span><span style=display:flex><span>user-config/
+</span></span><span style=display:flex><span>└── home/fedora/.ssh/authorized_keys
+</span></span></code></pre></div><p>The paths are the target paths. Personal files stay out of Git. Fedora&rsquo;s
+release number uses DNF&rsquo;s existing <code>$releasever</code> substitution; ARM64 is a
+constant for this board.</p><p>The order is important:</p><ol><li>Copy repository definitions so DNF can install packages into the empty root.</li><li>Install packages and create the user account.</li><li>Copy the tracked system defaults.</li><li>Copy personal overrides last.</li><li>Apply target ownership and SSH permissions, then sync and unmount.</li></ol><p>There is no later package transaction to overwrite the personal files. My
+laptop&rsquo;s user ID does not become the owner of the target user&rsquo;s home.</p><p>That is enough structure to explain the behavior. It does not need another
+schema describing where <code>/home/fedora/.ssh/authorized_keys</code> should go.</p><p>After rebuilding and flashing, I connected with my embedded public key. SSH
+noticed the new OS had generated a new host key. Once I updated the saved
+host entry, the connection reached the prompt at the start of this post.</p><h2 id=what-survived-the-argument>What survived the argument</h2><p>The image assembler ended at <strong>113 lines of Bash</strong>, plus small configuration
+files and operating instructions. The squashed commit removes more than
+5,000 lines from the previous workflow, mostly locks, manifests, helper code
+and old documentation. That deletion count measures repository reduction;
+it is not a benchmark of how good either design was.</p><p>The operator still runs privileged commands manually. The script refuses to
+overwrite an existing image and cleans up its mounts and loop device. ARM64
+scriptlets still need QEMU on my Intel host. DNF still resolves dependencies
+and runs package scriptlets.</p><p>I also chose to remove the builder&rsquo;s package signature and hash audits for
+this workflow. The current build disables package signature checks. That is
+my explicit choice for this experiment, not a consequence of Bash or proof
+that trusted download URLs make verification redundant.</p><p>The observed result on November 29, 2026 was specific: Fedora 45, kernel
+<code>7.3.5-bpi_m4_fc_p10.r7.ad26b33b92c4</code>, one ext4 SD partition, root UART
+login, Ethernet DHCP and SSH public-key login on the original 2 GiB board.
+It did not establish HDMI playback, Media firmware behavior or eMMC boot.
+Those are different tests.</p><h2 id=the-human-won-by-making-the-claim-testable>The human won by making the claim testable</h2><p>There is a satisfying version of this story in which I outsmarted two models
+and Bash defeated AI. It would leave out the assistant&rsquo;s useful work. The
+LLM implemented the successive experiments, helped diagnose the missing
+udev package, read the SPI partition-selection code and organized the final
+copy order.</p><p>What I supplied was the constraint it kept drifting away from: <strong>build the
+smallest version that answers the next real question</strong>.</p><p>Another model&rsquo;s review could sharpen that question. A better prompt could
+express it more clearly. Neither could replace the decision to remove a
+supposedly necessary workaround and run the result on the actual machine.</p><p>The practical win was getting from explanations to observations. I asked
+for a small script. I checked its lines. I ran it. I flashed the image myself.
+I watched the UART. When something failed, we added what that failure called
+for. When something worked without a component, we deleted the component.</p><p>The board did not care how persuasive the architecture review sounded.
+It gave me a shell.</p></section><div class=post-tags><nav class="nav tags"><ul class=tags><li><a href=https://blog.vorona.me/tags/ai/>ai</a></li><li><a href=https://blog.vorona.me/tags/llm/>llm</a></li><li><a href=https://blog.vorona.me/tags/linux/>linux</a></li><li><a href=https://blog.vorona.me/tags/bash/>bash</a></li><li><a href=https://blog.vorona.me/tags/fedora/>fedora</a></li><li><a href=https://blog.vorona.me/tags/embedded/>embedded</a></li><li><a href=https://blog.vorona.me/tags/debugging/>debugging</a></li></ul></nav></div></div></div></article></main><footer><div style=display:flex><a class=soc href rel=me title=github><svg class="feather"><use href="https://blog.vorona.me/svg/feather-sprite.51cf5647cb1987f769b616558f2620fd9423d72058490231b391bf6aa3744b55.svg#%25!s%28%3cnil%3e%29"/></svg></a><a class=border></a><a class=soc href rel=me title=email><svg class="feather"><use href="https://blog.vorona.me/svg/feather-sprite.51cf5647cb1987f769b616558f2620fd9423d72058490231b391bf6aa3744b55.svg#%25!s%28%3cnil%3e%29"/></svg></a><a class=border></a></div><div class=footer-info>2026 Copyright © 2020–2022, Anatolii Vorona; all rights reserved. | <a href=https://github.com/athul/archie>Archie Theme</a> | Built with <a href=https://gohugo.io>Hugo</a></div></footer><script async src="https://www.googletagmanager.com/gtag/js?id=G-4NT8K1F5CV"></script><script>var doNotTrack=!1,dnt=navigator.doNotTrack||window.doNotTrack||navigator.msDoNotTrack,doNotTrack=dnt=="1"||dnt=="yes";if(!doNotTrack){window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date),gtag("config","G-4NT8K1F5CV")}</script></div></body></html>
