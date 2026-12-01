@@ -28,13 +28,16 @@ This is selective SPI flashing. See [how the SPI update works](https://github.co
 
 You need a Fedora computer, an SD reader, and a second SD card of at least 2 GB.
 Keep the original card. Connect the board to Ethernet and keep power connected during the SPI write.
+The install blocks use `set -e` to stop the shell if a command fails.
+Run each block in the terminal specified by its instructions.
 
 ## 1. Install the download tools on the board
 
 Open a root terminal on the running Armbian or Ubuntu board:
 
 ```bash
-apt-get update &&
+set -e
+apt-get update
 apt-get install -y --no-install-recommends ca-certificates curl libarchive-tools
 ```
 
@@ -44,14 +47,15 @@ Run this block in the same board root terminal.
 Use `bsdtar` to extract the RPM files.
 
 ```bash
-mkdir -m 0700 /root/bpi-m4-upgrade &&
-cd /root/bpi-m4-upgrade &&
-mkdir root &&
-curl -fL 'https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4/fedora-45-aarch64/11418696-bpi-m4-spi-tools/bpi-m4-spi-tools-2.1-3.git92678d6982b6.fc45.aarch64.rpm' -o tools.rpm &&
-curl -fL 'https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4/fedora-45-aarch64/11418704-bpi-m4-spi/bpi-m4-spi-2027.01~rc3-13.git8685107b6a2d.fc45.aarch64.rpm' -o firmware.rpm &&
-bsdtar -xf tools.rpm -C root &&
-bsdtar -xf firmware.rpm -C root &&
-./root/usr/bin/bpi-m4-spi flash 2 /root/bpi-m4-upgrade/update /dev/mtd0 &&
+set -e
+mkdir -m 0700 /root/bpi-m4-upgrade
+cd /root/bpi-m4-upgrade
+mkdir root
+curl -fL 'https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4/fedora-45-aarch64/11418696-bpi-m4-spi-tools/bpi-m4-spi-tools-2.1-3.git92678d6982b6.fc45.aarch64.rpm' -o tools.rpm
+curl -fL 'https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4/fedora-45-aarch64/11418704-bpi-m4-spi/bpi-m4-spi-2027.01~rc3-13.git8685107b6a2d.fc45.aarch64.rpm' -o firmware.rpm
+bsdtar -xf tools.rpm -C root
+bsdtar -xf firmware.rpm -C root
+./root/usr/bin/bpi-m4-spi flash 2 /root/bpi-m4-upgrade/update /dev/mtd0
 poweroff
 ```
 
@@ -72,12 +76,13 @@ The command replaces all data on that selected card.
 Use your public SSH key in the `cp` command. The example uses `id_ed25519.pub`.
 
 ```bash
-sudo dnf install -y git make dnf5 rpm util-linux e2fsprogs qemu-user-static-aarch64 &&
-sudo systemctl restart systemd-binfmt &&
-git clone https://github.com/BOPOHA/BPI-M4-IMAGE.git &&
-cd BPI-M4-IMAGE &&
-mkdir -p user-config/home/fedora/.ssh &&
-cp "$HOME/.ssh/id_ed25519.pub" user-config/home/fedora/.ssh/authorized_keys &&
+set -e
+sudo dnf install -y git make dnf5 rpm util-linux e2fsprogs qemu-user-static-aarch64
+sudo systemctl restart systemd-binfmt
+git clone https://github.com/BOPOHA/BPI-M4-IMAGE.git
+cd BPI-M4-IMAGE
+mkdir -p user-config/home/fedora/.ssh
+cp "$HOME/.ssh/id_ed25519.pub" user-config/home/fedora/.ssh/authorized_keys
 make flash DEVICE=/dev/sdX
 ```
 
