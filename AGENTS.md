@@ -9,5 +9,8 @@
   (for example, under `/tmp`) and must not be committed as post assets.
 - Preserve unrelated posts and drafts. Change shared site files only when the
   requested task requires it.
+- Use fictional network and device identifiers in examples. Do not copy a
+  user's real MAC addresses, LAN IPs, interface names, or private logs into
+  post content.
 
 These rules apply to the current consent article and future posts.
