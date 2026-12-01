@@ -37,8 +37,8 @@ Use `bsdtar` to extract the RPM files.
 mkdir -m 0700 /root/bpi-m4-upgrade &&
 cd /root/bpi-m4-upgrade &&
 mkdir root &&
-curl -fL 'https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4/fedora-45-aarch64/11411851-bpi-m4-spi-tools/bpi-m4-spi-tools-2.0-2.gitb53c82f62a42.fc45.aarch64.rpm' -o tools.rpm &&
-curl -fL 'https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4/fedora-45-aarch64/11411852-bpi-m4-spi/bpi-m4-spi-2027.01~rc3-9.gitb825bc84766d.fc45.aarch64.rpm' -o firmware.rpm &&
+curl -fL 'https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4/fedora-45-aarch64/11415333-bpi-m4-spi-tools/bpi-m4-spi-tools-2.1-1.git72db275bd1e8.fc45.aarch64.rpm' -o tools.rpm &&
+curl -fL 'https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4/fedora-45-aarch64/11415679-bpi-m4-spi/bpi-m4-spi-2027.01~rc3-11.git834d4a6ccb98.fc45.aarch64.rpm' -o firmware.rpm &&
 bsdtar -xf tools.rpm -C root &&
 bsdtar -xf firmware.rpm -C root &&
 ./root/usr/bin/bpi-m4-spi flash 2 /root/bpi-m4-upgrade/update /dev/mtd0 &&
