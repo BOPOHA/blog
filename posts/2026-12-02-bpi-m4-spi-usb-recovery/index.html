@@ -1,0 +1,189 @@
+<!doctype html><html><head lang=en><meta charset=utf-8><meta http-equiv=X-UA-Compatible content="IE=edge"><title>Recover a Banana Pi M4 after a failed SPI update - No.Try not. Do… or do not. There is no try.</title><meta name=viewport content="width=device-width,initial-scale=1"><meta name=description content="Use UART and Realtek USB rescue to restore SPI, then boot Fedora from SD. What failed, how we recovered the board, and what we fixed."><meta property="og:image" content="https://blog.vorona.me/"><meta property="og:url" content="https://blog.vorona.me/posts/2026-12-02-bpi-m4-spi-usb-recovery/"><meta property="og:site_name" content="No.Try not. Do… or do not. There is no try."><meta property="og:title" content="Recover a Banana Pi M4 after a failed SPI update"><meta property="og:description" content="Use UART and Realtek USB rescue to restore SPI, then boot Fedora from SD. What failed, how we recovered the board, and what we fixed."><meta property="og:locale" content="en_US"><meta property="og:type" content="article"><meta property="article:section" content="posts"><meta property="article:published_time" content="2026-12-02T00:00:00+00:00"><meta property="article:modified_time" content="2026-12-02T00:00:00+00:00"><meta property="article:tag" content="Linux"><meta property="article:tag" content="Fedora"><meta property="article:tag" content="Banana-Pi"><meta property="article:tag" content="Bpi-M4"><meta property="article:tag" content="Spi"><meta property="article:tag" content="Recovery"><meta name=twitter:card content="summary"><meta name=twitter:title content="Recover a Banana Pi M4 after a failed SPI update"><meta name=twitter:description content="Use UART and Realtek USB rescue to restore SPI, then boot Fedora from SD. What failed, how we recovered the board, and what we fixed."><link href=https://blog.vorona.me/css/fonts.2c2227b81b1970a03e760aa2e6121cd01f87c88586803cbb282aa224720a765f.css rel=stylesheet><link rel=stylesheet type=text/css media=screen href=https://blog.vorona.me/css/main.a87126a5d38398207e58225b2d1a9faf97f546982f44b3ffb9715a264da36c90.css></head><body><div class=content><header><div class=main><a href=https://blog.vorona.me/>No.Try not. Do… or do not. There is no try.</a></div><nav><a href=https://blog.vorona.me/>Home</a>
+<a href=https://blog.vorona.me/posts/>All posts</a>
+<a href=https://blog.vorona.me/tags/>Tags</a></nav></header><main><article><div class=post-container><div class=post-content><div class=title><h1 class=title>Recover a Banana Pi M4 after a failed SPI update</h1><div class=meta>Posted on Dec 2, 2026</div></div><section class=body><p>We recovered a Banana Pi M4 that could no longer start U-Boot after a SPI update.
+We used the Realtek USB rescue interface to restore a saved complete SPI image.
+The board then started BOPOHA U-Boot and booted Fedora 45 from SD.</p><p>This procedure was tested on <strong>RTD1395 with 2 GiB DDR4 RAM and a 16 MiB NOR chip</strong>.
+Other RAM variants are not supported by this USB recovery CLI.
+This post describes the tested SPI recovery and SD boot procedure.
+eMMC recovery is deferred. The host tool can also install or update BOPOHA SPI
+with a complete target prepared from saved data from the same board.
+It does not need an SD card in the board during USB programming.
+The command is named <code>restore</code> for all these operations.</p><p>The recovery source is public under BSD 3-Clause.
+The host RPM is built from Git in the same <code>vorona/bpi-m4</code> COPR project.
+It includes the CLI and USB access rule. It contains no vendor firmware or private board images.</p><h2 id=what-failed>What failed</h2><p>UART stopped in the First Stage Boot Loader (FSBL):</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>ERROR_INVALID_PARAM
+</span></span><span style=display:flex><span>sha256 fail
+</span></span><span style=display:flex><span>Bootcode Array FW VerifySHA256Signature fail
+</span></span><span style=display:flex><span>ret = 0x00000093
+</span></span><span style=display:flex><span>Return from FSBL(ret = 0x00000093)
+</span></span></code></pre></div><p>FSBL could not accept the U-Boot image. There was no U-Boot console and no Linux boot.
+SD commands such as <code>fatload</code> require a working U-Boot console, so they were unavailable.
+Writing another Linux SD card could not repair this SPI boot failure.</p><p>We found a defect in original-loader restoration in SPI-tools 2.1 and earlier.
+A prepared image contained 551,808 raw bytes from the BPI-SINOVOIP
+<code>u-boot-bpi-m4.bin</code> component. It lacked the SHA256 padding and digest required by FSBL.
+A complete-file checksum could pass while this boot record remained invalid.</p><p>The raw component needs a SHA256 record before it is placed in SPI.
+For this file, the complete record has 551,904 bytes.
+The boot header must describe that record, and FSBL must move with the new loader size.
+DDR and FSBL data must remain unchanged.</p><p>We did not read the failed chip through USB. A saved prepared image reproduced
+the defect and matched the loader size in the failure log.
+This supports the diagnosis, but it does not prove the exact bytes that were in the failed chip.</p><h2 id=what-made-recovery-possible>What made recovery possible</h2><p>After the boot failure, the board entered Realtek USB rescue mode.
+Linux detected USB vendor ID <code>0bda</code> and product ID <code>1195</code>.
+The boot ROM could still receive USB commands even though U-Boot could not start.</p><p>We also had two matching original SPI backups and a saved complete working image on the computer.
+The SD card had been erased, but those copies remained available.
+The working image had the same ROM, board parameters, DDR records, FSBL, and factory data as the backups.</p><p>We used <a href=https://github.com/xiaoabiao/rtd129x-usb-flasher/tree/f4e194eff29a0c42f04723c284ee41ba5a75cd9b>xiaoabiao/rtd129x-usb-flasher</a>
+as a USB protocol reference. We checked the BPI-M4 DDR setup and SPI transfer procedure
+against the RTD1395 vendor files. We then wrote a Go CLI that uses Linux usbfs directly.
+The executable uses no external Go packages or shared C libraries.</p><p>The restore sends one complete 16 MiB image in 64 chunks of 256 KiB.
+The ROM checks each chunk&rsquo;s CRC32. The final chunk can erase and program the complete chip.
+The CLI stops after the first chunk so that the operator can confirm SPI selection on UART.</p><h2 id=files-and-equipment>Files and equipment</h2><p>You need a 64-bit Linux computer, a USB data cable, a UART adapter,
+board power, and a prepared SD card for the installed loader.
+Use a 3.3 V TTL UART adapter. Leave its power pin disconnected.
+Use the board&rsquo;s correct UART pins and open the terminal at 115200 baud, 8N1.</p><p>You also need these files:</p><table><thead><tr><th>File</th><th>Requirement</th></tr></thead><tbody><tr><td>Recovery image</td><td>A trusted complete 16 MiB SPI image from this board.</td></tr><tr><td>Original backup</td><td>A trusted complete 16 MiB SPI backup from the same board.</td></tr><tr><td>Expected SHA256 values</td><td>Values saved with the trusted files before this recovery attempt.</td></tr><tr><td>Header key</td><td>The 16-byte SPI header-format key from the matching firmware package or saved recovery set.</td></tr><tr><td>DDR settings</td><td>The unchanged <code>hw_setting_2DDR4_2GB_2400.bin</code> file for the tested board variant.</td></tr></tbody></table><p>The public firmware RPM contains a loader component, not a complete SPI chip image.
+The public <a href=https://github.com/BOPOHA/BPI-M4-binaries>BPI-M4-binaries repo</a>
+also contains no complete SPI image or private board backup.
+Neither download replaces the two complete image inputs above.</p><p>USB SPI readback is not available in this CLI. It cannot make a new backup from the failed board.
+If no trusted complete image and original backup remain, this procedure cannot continue.
+A separate recovery method, such as an external SPI programmer, is then required.</p><p>To restore the exact original BPI-SINOVOIP SPI, use your original complete backup
+as both the recovery image and the backup input. Use its trusted hash for both arguments.
+After that restore, use the matching BPI-SINOVOIP Linux 4.9 or Armbian 5.9 SD setup.
+Our test restored the saved complete BOPOHA SPI image and then booted the Fedora SD card.</p><h2 id=1-install-the-recovery-cli>1. Install the recovery CLI</h2><p>Use Fedora 45 on an x86_64 or aarch64 recovery computer.
+Run any <code>sudo</code> command yourself in the host terminal.</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>sudo dnf copr enable vorona/bpi-m4
+</span></span><span style=display:flex><span>sudo dnf install -y bpi-m4-spi-recovery curl screen rpm cpio
+</span></span><span style=display:flex><span>sudo dnf upgrade --refresh bpi-m4-spi-recovery
+</span></span><span style=display:flex><span>bpi-m4-usb-recovery --version
+</span></span></code></pre></div><p>The RPM installs the CLI and <code>/usr/lib/udev/rules.d/99-bpi-m4-spi-recovery.rules</code>.
+Installation does not send USB commands or program SPI.
+Keep the host shell open for the following commands.</p><p>For local development, use Go 1.26 or later:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>git clone https://github.com/BOPOHA/BPI-M4-SPI-recovery.git
+</span></span><span style=display:flex><span>cd BPI-M4-SPI-recovery
+</span></span><span style=display:flex><span>make test
+</span></span><span style=display:flex><span>make tools
+</span></span><span style=display:flex><span>./bin/bpi-m4-usb-recovery --help
+</span></span></code></pre></div><p>For a local build, use <code>./bin/bpi-m4-usb-recovery</code> in place of <code>bpi-m4-usb-recovery</code> below.
+<code>make build</code> requests native RPM builds on COPR. It does not build the local CLI.
+<code>make clean</code> removes only <code>bin/</code>. Keep private recovery files outside the source repository.</p><p>Create a private work directory and download the tested DDR file:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>set -e
+</span></span><span style=display:flex><span>recovery_dir<span style=color:#f92672>=</span><span style=color:#e6db74>&#34;</span><span style=color:#66d9ef>$(</span>mktemp -d <span style=color:#e6db74>&#34;</span>$HOME<span style=color:#e6db74>/bpi-m4-recovery.XXXXXX&#34;</span><span style=color:#66d9ef>)</span><span style=color:#e6db74>&#34;</span>
+</span></span><span style=display:flex><span>curl -fL <span style=color:#e6db74>&#39;https://raw.githubusercontent.com/BOPOHA/BPI-M4-binaries/6b0a06034712882ef07b4d4d40c75751b08f5f30/vendor/bpi-m4/hw_setting_2DDR4_2GB_2400.bin&#39;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  -o <span style=color:#e6db74>&#34;</span>$recovery_dir<span style=color:#e6db74>/hw_setting_2DDR4_2GB_2400.bin&#34;</span>
+</span></span><span style=display:flex><span>printf <span style=color:#e6db74>&#39;%s  %s\n&#39;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  dd5ce8f46ca211d387151f17a380008ae7b1854ea6c17ce35b369ed97386f2b1 <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  <span style=color:#e6db74>&#34;</span>$recovery_dir<span style=color:#e6db74>/hw_setting_2DDR4_2GB_2400.bin&#34;</span> | sha256sum --check --strict
+</span></span></code></pre></div><p>This file has 3112 bytes and SHA256
+<code>dd5ce8f46ca211d387151f17a380008ae7b1854ea6c17ce35b369ed97386f2b1</code>.
+The CLI checks this fixed identity before USB access.
+Its upstream source is the BPI-M4 vendor USB tool archive.
+Vendor redistribution terms are recorded separately in the binary repo.</p><p>If the header key is not in your saved recovery set, download and extract the
+latest published firmware RPM. Download the aarch64 package even on an Intel
+or AMD computer. The public header-format key is in that package:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>set -e
+</span></span><span style=display:flex><span>mkdir <span style=color:#e6db74>&#34;</span>$recovery_dir<span style=color:#e6db74>/rpms&#34;</span> <span style=color:#e6db74>&#34;</span>$recovery_dir<span style=color:#e6db74>/firmware-root&#34;</span>
+</span></span><span style=display:flex><span>dnf --releasever<span style=color:#f92672>=</span><span style=color:#ae81ff>45</span> --forcearch<span style=color:#f92672>=</span>aarch64 --refresh <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --repo<span style=color:#f92672>=</span>copr:copr.fedorainfracloud.org:vorona:bpi-m4 <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  download --arch<span style=color:#f92672>=</span>aarch64 --destdir <span style=color:#e6db74>&#34;</span>$recovery_dir<span style=color:#e6db74>/rpms&#34;</span> bpi-m4-spi
+</span></span><span style=display:flex><span>set -- <span style=color:#e6db74>&#34;</span>$recovery_dir<span style=color:#e6db74>/rpms&#34;</span>/bpi-m4-spi-*.aarch64.rpm
+</span></span><span style=display:flex><span><span style=color:#f92672>[</span> <span style=color:#e6db74>&#34;</span>$#<span style=color:#e6db74>&#34;</span> -eq <span style=color:#ae81ff>1</span> <span style=color:#f92672>]</span>
+</span></span><span style=display:flex><span>rpmkeys --checksig <span style=color:#e6db74>&#34;</span>$1<span style=color:#e6db74>&#34;</span>
+</span></span><span style=display:flex><span>sha256sum <span style=color:#e6db74>&#34;</span>$1<span style=color:#e6db74>&#34;</span> &gt; <span style=color:#e6db74>&#34;</span>$recovery_dir<span style=color:#e6db74>/RPM-SHA256SUMS&#34;</span>
+</span></span><span style=display:flex><span>rpm2cpio <span style=color:#e6db74>&#34;</span>$1<span style=color:#e6db74>&#34;</span> &gt; <span style=color:#e6db74>&#34;</span>$recovery_dir<span style=color:#e6db74>/firmware.cpio&#34;</span>
+</span></span><span style=display:flex><span><span style=color:#f92672>(</span>cd <span style=color:#e6db74>&#34;</span>$recovery_dir<span style=color:#e6db74>/firmware-root&#34;</span> <span style=color:#f92672>&amp;&amp;</span>
+</span></span><span style=display:flex><span>  cpio -idm --quiet &lt; <span style=color:#e6db74>&#34;</span>$recovery_dir<span style=color:#e6db74>/firmware.cpio&#34;</span><span style=color:#f92672>)</span>
+</span></span><span style=display:flex><span><span style=color:#f92672>(</span>cd <span style=color:#e6db74>&#34;</span>$recovery_dir<span style=color:#e6db74>/firmware-root&#34;</span> <span style=color:#f92672>&amp;&amp;</span>
+</span></span><span style=display:flex><span>  sha256sum --check --strict usr/lib/bpi-m4/spi/SHA256SUMS<span style=color:#f92672>)</span>
+</span></span><span style=display:flex><span>header_key<span style=color:#f92672>=</span><span style=color:#e6db74>&#34;</span>$recovery_dir<span style=color:#e6db74>/firmware-root/usr/lib/bpi-m4/spi/2GB/header-key.bin&#34;</span>
+</span></span></code></pre></div><p>Require the RPM signature and digests to report <code>OK</code>. Stop on <code>NOKEY</code> or a failed
+check. Require every extracted file checksum to report <code>OK</code>.
+The installation step supplies the COPR signing key.
+These commands download and extract files on the computer. They do not install
+board firmware or access USB. Keep the RPM and saved hash with your recovery records.
+If you use a saved key instead, set <code>header_key</code> to that file&rsquo;s absolute path.
+The local restore checks below verify that the selected key can decode both images.</p><h2 id=2-check-the-restore-plan>2. Check the restore plan</h2><p>Set the paths and expected hashes for your private files. Replace all four values:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>image_file<span style=color:#f92672>=</span><span style=color:#e6db74>&#39;/absolute/path/to/working-spi.bin&#39;</span>
+</span></span><span style=display:flex><span>backup_file<span style=color:#f92672>=</span><span style=color:#e6db74>&#39;/absolute/path/to/original-spi.bin&#39;</span>
+</span></span><span style=display:flex><span>image_sha256<span style=color:#f92672>=</span><span style=color:#e6db74>&#39;TRUSTED_RECOVERY_IMAGE_SHA256&#39;</span>
+</span></span><span style=display:flex><span>backup_sha256<span style=color:#f92672>=</span><span style=color:#e6db74>&#39;TRUSTED_ORIGINAL_BACKUP_SHA256&#39;</span>
+</span></span></code></pre></div><p>Use hashes from your trusted saved records. A hash computed from an unknown or damaged
+file does not establish that the file is the correct recovery image.</p><p>Check the plan without a board write:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>bpi-m4-usb-recovery restore <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --image <span style=color:#e6db74>&#34;</span>$image_file<span style=color:#e6db74>&#34;</span> --sha256 <span style=color:#e6db74>&#34;</span>$image_sha256<span style=color:#e6db74>&#34;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --backup <span style=color:#e6db74>&#34;</span>$backup_file<span style=color:#e6db74>&#34;</span> --backup-sha256 <span style=color:#e6db74>&#34;</span>$backup_sha256<span style=color:#e6db74>&#34;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --header-key <span style=color:#e6db74>&#34;</span>$header_key<span style=color:#e6db74>&#34;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --settings <span style=color:#e6db74>&#34;</span>$recovery_dir<span style=color:#e6db74>/hw_setting_2DDR4_2GB_2400.bin&#34;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --ram-gib <span style=color:#ae81ff>2</span>
+</span></span></code></pre></div><p>Without <code>--write</code>, the CLI checks local files only. It does not access USB.
+It checks both complete-image hashes, encrypted headers, record bounds,
+and U-Boot SHA256 padding and digest. It also compares the retained board data.
+ROM, board parameters, DDR, FSBL, and factory data must match the original backup.</p><p>Require <code>Plan only. No USB or board operation.</code>. Stop if a check fails.
+A raw <code>u-boot-bpi-m4.bin</code> or <code>uboot.bin</code> component is not an input for this full-chip restore.</p><h2 id=3-usb-access-and-autosuspend>3. USB access and autosuspend</h2><p>The packaged udev rule grants read and write access to the active local user.
+It uses systemd-logind and <code>uaccess</code>. It contains no hardcoded user name.
+It matches only USB <code>0bda:1195</code> and sets <code>power/control</code> to <code>on</code>.
+It replaces queued udev run actions with the <code>uaccess</code> builtin. This keeps
+local user access and prevents queued TLP actions from suspending the rescue device.
+Reconnect the board after RPM installation, as described in the next step.</p><p>Our first recovery test used a temporary user-specific rule in <code>/run/udev/rules.d</code>.
+The packaged rule replaces that manual setup for future sessions.
+Do not install the temporary rule with the packaged rule.</p><p>An SSH-only host session does not receive a local-seat ACL.
+In that case, an administrator must grant read and write access to the current
+USB device node with <code>setfacl</code>. The device path changes after reconnect.</p><h2 id=4-connect-the-board-in-spi-rescue-mode>4. Connect the board in SPI rescue mode</h2><ol><li>Disconnect board power and the USB data cable. Wait five seconds.</li><li>Set <strong>SW2 to 0</strong>, for SPI/Linux boot. Remove the SD card.</li><li>Connect UART and open a separate UART terminal at 115200 baud, 8N1.</li><li>Connect the USB data cable and board power. In our test, the failed SPI boot
+entered USB rescue with SW2 at 0 and without holding the BOOT key.</li></ol><p>For example, open the UART terminal with:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>screen /dev/ttyUSB0 <span style=color:#ae81ff>115200</span>
+</span></span></code></pre></div><p>Use the actual UART adapter path. Keep this terminal open during the restore.
+Use the other host shell for the CLI.</p><p>List rescue devices:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>bpi-m4-usb-recovery list
+</span></span></code></pre></div><p>Example with a fictional USB path:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>0bda:1195 /dev/bus/usb/001/042
+</span></span></code></pre></div><p>Set <code>usb_device</code> to the current path from your own output:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>usb_device<span style=color:#f92672>=</span><span style=color:#e6db74>&#39;/dev/bus/usb/001/042&#39;</span>
+</span></span></code></pre></div><p>USB paths change after reconnect. If the rescue device does not appear, stop and check the
+cable, power, and rescue state. Keep SW2 at 0 for this tested SPI write procedure.</p><p>SW2 at 1 also exposes USB rescue. On 2026-12-02, <code>list</code> and <code>probe</code> passed in
+that mode with the installed <code>bpi-m4-usb-recovery 1.0-1.git0d2a95d09c5f.fc45</code>.
+The probe found bulk IN <code>0x81</code> and OUT <code>0x02</code>, each with 512-byte packets.
+It sent no Realtek command and wrote no RAM or flash.
+This confirms USB access and descriptors. SPI programming at SW2 position 1
+remains untested. The USB interface alone does not prove that the ROM selects SPI.
+Removing an SD card alone does not force a working loader into USB rescue.
+Do not erase a working loader to force rescue.</p><h2 id=5-restore-spi>5. Restore SPI</h2><p>The next command loads DDR settings into RAM, then sends the complete SPI image.
+It can erase the full 16 MiB NOR chip. Keep board power and USB connected.</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>bpi-m4-usb-recovery restore <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --image <span style=color:#e6db74>&#34;</span>$image_file<span style=color:#e6db74>&#34;</span> --sha256 <span style=color:#e6db74>&#34;</span>$image_sha256<span style=color:#e6db74>&#34;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --backup <span style=color:#e6db74>&#34;</span>$backup_file<span style=color:#e6db74>&#34;</span> --backup-sha256 <span style=color:#e6db74>&#34;</span>$backup_sha256<span style=color:#e6db74>&#34;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --header-key <span style=color:#e6db74>&#34;</span>$header_key<span style=color:#e6db74>&#34;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --settings <span style=color:#e6db74>&#34;</span>$recovery_dir<span style=color:#e6db74>/hw_setting_2DDR4_2GB_2400.bin&#34;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --ram-gib <span style=color:#ae81ff>2</span> --write --device <span style=color:#e6db74>&#34;</span>$usb_device<span style=color:#e6db74>&#34;</span>
+</span></span></code></pre></div><p>A successful DDR command means that RAM setup passed. It does not mean that SPI was programmed.
+After the first chunk, the CLI stops before the final erase and program command.
+Check UART. On the tested board it showed:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>start spi init.
+</span></span><span style=display:flex><span>nor flash id [0x00EF4018]
+</span></span><span style=display:flex><span>max capacity  : 0x01000000
+</span></span><span style=display:flex><span>spi init done.
+</span></span></code></pre></div><p>The chip ID identifies the tested Winbond NOR model. The capacity is 16 MiB.
+After successful SPI initialization, enter exactly this line in the <strong>CLI terminal</strong>:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>start spi init.
+</span></span></code></pre></div><p>If UART shows <code>start emmc init.</code>, or SPI initialization fails, do not confirm the prompt.
+The SPI field in a USB request does not override every ROM boot selection.
+This UART stop prevents the procedure from continuing with the wrong selected device.</p><p>The remaining chunks are then sent. The final chunk starts the full-chip erase and program step.
+UART prints progress dots. Wait for:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>............W_S done.
+</span></span></code></pre></div><p>The dots alone mean that programming is still in progress.
+In our test, the first host timeout occurred while the ROM was still programming.
+A host timeout did not stop that operation.</p><p>The CLI now allows 15 minutes for the final reply. If it still times out, keep power connected
+while UART shows progress. Do not reset USB, reconnect the cable, or repeat the write.
+After the restore command exits, read the pending reply with:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>bpi-m4-usb-recovery wait-spi --device <span style=color:#e6db74>&#34;</span>$usb_device<span style=color:#e6db74>&#34;</span>
+</span></span></code></pre></div><p><code>wait-spi</code> reads USB bulk IN only. It does not reload DDR or send a flash command.
+It waits up to five minutes. If it also times out, keep power connected while programming continues.
+Do not run <code>probe</code> or a second restore during this state.</p><p>Our pending reply returned ROM status <code>0</code>. USB SPI readback was not performed.
+Status <code>0</code> alone does not prove that the chip contains the correct data.
+The boot test below must confirm recovery.</p><h2 id=6-boot-from-sd>6. Boot from SD</h2><p>After UART shows <code>W_S done.</code> and the final reply has been handled:</p><ol><li>Power off the board and disconnect the USB data cable.</li><li>Insert the prepared SD card for the restored SPI loader.</li><li>Keep SW2 at 0. Power on without holding BOOT.</li><li>Watch UART for FSBL, U-Boot, the SD kernel load, and the Linux login prompt.</li></ol><p>Our restored boot chain was:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>ROM -&gt; retained DDR and FSBL -&gt; BOPOHA U-Boot -&gt; SD kernel and initramfs -&gt; Fedora
+</span></span></code></pre></div><p>FSBL accepted the restored U-Boot SHA256 record.
+U-Boot 2027.01-rc3 detected 2 GiB of RAM and read the SD extlinux configuration.
+Fedora 45 booted kernel <code>7.3.5-bpi_m4_fc_p10.r14.80bb4eeca964</code> and reached the login prompt.
+The root filesystem was on <code>/dev/mmcblk0p1</code>.</p><p>On the board, confirm the kernel and root device with:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>uname -r
+</span></span><span style=display:flex><span>findmnt -no SOURCE /
+</span></span></code></pre></div><p>For this SD boot, the root device must identify the SD root partition.
+The board also reported eMMC as read-only. eMMC boot and recovery were not established by this test.</p><p>Keep the complete SPI images and their trusted hashes on another device.
+Do not erase the only recovery copy when you prepare an SD card.</p><h2 id=what-we-changed-as-a-result>What we changed as a result</h2><table><thead><tr><th>Result</th><th>Status</th></tr></thead><tbody><tr><td>USB DDR setup</td><td>Passed on the tested 2 GiB DDR4 board.</td></tr><tr><td>Complete SPI restore</td><td>Completed. UART showed <code>W_S done.</code> and the pending reply returned status <code>0</code>.</td></tr><tr><td>SD boot</td><td>Passed. Fedora 45 reached the login prompt.</td></tr><tr><td>USB SPI readback</td><td>Not available.</td></tr><tr><td>eMMC recovery</td><td>Deferred.</td></tr></tbody></table><p><a href=https://copr.fedorainfracloud.org/coprs/build/11419362>SPI-tools 2.2</a>
+now adds the required SHA256 padding and digest during original-loader restoration.
+It also checks the U-Boot record before preparation, apply, and rollback.
+Tests reject the faulty prepared image even when its complete-file checksum matches.
+At the time of recovery, the native COPR package passed all 19 regression tests.
+The <a href=https://blog.vorona.me/posts/2026-12-01-bpi-m4-upgrade-original-board/>original-board upgrade guide</a>
+now downloads the latest published firmware and tools through COPR metadata,
+checks RPM signatures, and checks the extracted file manifests.</p><p>The USB recovery code stays separate from the normal Linux MTD updater.
+Its repo keeps CLI source, tests, a Makefile, a README, license notices, and RPM packaging.
+Vendor inputs are in the separate binary repo. Complete board images remain private.</p><p>The recovery code uses <strong>BSD 3-Clause</strong>. MIT protocol-reference notices and Go runtime
+notices remain with it. These licenses do not grant rights to the vendor binary files.</p><p>The recovery RPM uses native Fedora 45 <code>x86_64</code> and <code>aarch64</code> builds.
+The source worker creates the SRPM from Git with <code>make_srpm</code>.
+Board packages in the same COPR project exclude <code>x86_64</code>.
+<a href=https://copr.fedorainfracloud.org/coprs/build/11419463>COPR build 11419463</a>
+passed on both architectures. The native checks covered the static executable,
+image validation, transfer handling, and the installed udev rule.
+The packaged rule passed a syntax check. The later USB probe also passed
+with the installed RPM as the active local user. That checks live USB access;
+it does not add a SPI programming test for SW2 position 1.
+USB readback and support for other RAM variants need separate work.</p></section><div class=post-tags><nav class="nav tags"><ul class=tags><li><a href=https://blog.vorona.me/tags/linux/>linux</a></li><li><a href=https://blog.vorona.me/tags/fedora/>fedora</a></li><li><a href=https://blog.vorona.me/tags/banana-pi/>banana-pi</a></li><li><a href=https://blog.vorona.me/tags/bpi-m4/>bpi-m4</a></li><li><a href=https://blog.vorona.me/tags/spi/>spi</a></li><li><a href=https://blog.vorona.me/tags/recovery/>recovery</a></li></ul></nav></div></div></div></article></main><footer><div style=display:flex><a class=soc href rel=me title=github><svg class="feather"><use href="https://blog.vorona.me/svg/feather-sprite.51cf5647cb1987f769b616558f2620fd9423d72058490231b391bf6aa3744b55.svg#%25!s%28%3cnil%3e%29"/></svg></a><a class=border></a><a class=soc href rel=me title=email><svg class="feather"><use href="https://blog.vorona.me/svg/feather-sprite.51cf5647cb1987f769b616558f2620fd9423d72058490231b391bf6aa3744b55.svg#%25!s%28%3cnil%3e%29"/></svg></a><a class=border></a></div><div class=footer-info>2026 Copyright © 2020–2022, Anatolii Vorona; all rights reserved. | <a href=https://github.com/athul/archie>Archie Theme</a> | Built with <a href=https://gohugo.io>Hugo</a></div></footer><script async src="https://www.googletagmanager.com/gtag/js?id=G-4NT8K1F5CV"></script><script>var doNotTrack=!1,dnt=navigator.doNotTrack||window.doNotTrack||navigator.msDoNotTrack,doNotTrack=dnt=="1"||dnt=="yes";if(!doNotTrack){window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date),gtag("config","G-4NT8K1F5CV")}</script></div></body></html>
