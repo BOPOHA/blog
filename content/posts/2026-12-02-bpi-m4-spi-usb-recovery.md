@@ -17,11 +17,59 @@ This post describes the tested SPI recovery and SD boot procedure.
 eMMC recovery is deferred. The host tool can also install or update BOPOHA SPI
 with a complete target prepared from saved data from the same board.
 It does not need an SD card in the board during USB programming.
-The command is named `restore` for all these operations.
+The tested backup-based procedure below uses `restore`. Version 1.1.0
+also supplies the public-file command flow described next.
 
 The recovery source is public under BSD 3-Clause.
 The host RPM is built from Git in the same `vorona/bpi-m4` COPR project.
 It includes the CLI and USB access rule. It contains no vendor firmware or private board images.
+
+## Update: USB CLI 1.1.0
+
+Version **1.1.0 or later** can prepare a new SPI image without a board backup.
+Use a Fedora 45 computer and the same 2 GiB DDR4, 16 MiB NOR board variant.
+Run this package update manually on the host:
+
+```sh
+sudo dnf copr enable vorona/bpi-m4
+sudo dnf install bpi-m4-spi-recovery
+sudo dnf upgrade bpi-m4-spi-recovery
+```
+
+Continue as your regular local user:
+
+```sh
+bpi-m4-usb-recovery --version
+bpi-m4-usb-recovery prepare --output ./spi-update
+bpi-m4-usb-recovery flash --stage ./spi-update/bopoha
+bpi-m4-usb-recovery list
+```
+
+Require version 1.1.0 or later. `prepare` downloads the latest signed firmware
+RPM through DNF, checks public vendor inputs, and builds the full image.
+`flash` above checks the plan only. To program SPI, use the detected device:
+
+```sh
+bpi-m4-usb-recovery flash --stage ./spi-update/bopoha \
+  --write --device /dev/bus/usb/BBB/DDD
+```
+
+Replace the device path. Use the USB rescue connection, UART confirmation,
+and boot test described below. After the first chunk, confirm exactly
+`start spi init.` only when UART shows successful initialization of the
+16 MiB NOR. Keep power connected until completion.
+
+Use `build --work ./spi-update --profile stock` for the public vendor loader.
+Its stage is `./spi-update/stock`. The `stock` and `bopoha` profiles select
+SPI loaders. The matching SD system supplies the kernel version.
+
+**These profiles erase the factory area. Their boot still needs a board
+test.** The new host preparation passed with the latest signed RPM. The
+recorded hardware test in this article used a saved board image. Keep the
+backup-based `restore` procedure below for exact saved contents.
+Use a new work directory for each later update. The
+[USB installation guide](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-INSTALL.md)
+contains the current requirements and full command flow.
 
 ## What failed
 
@@ -95,8 +143,9 @@ also contains no complete SPI image or private board backup.
 Neither download replaces the two complete image inputs above.
 
 USB SPI readback is not available in this CLI. It cannot make a new backup from the failed board.
-If no trusted complete image and original backup remain, this procedure cannot continue.
-A separate recovery method, such as an external SPI programmer, is then required.
+If no trusted complete image remains, the backup-based procedure below cannot
+continue. Use the public-file install path above if an erased factory area
+is acceptable. It cannot reconstruct private factory settings.
 
 To restore the exact original BPI-SINOVOIP SPI, use your original complete backup
 as both the recovery image and the backup input. Use its trusted hash for both arguments.
