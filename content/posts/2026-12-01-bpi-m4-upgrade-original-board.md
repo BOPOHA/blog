@@ -44,14 +44,16 @@ apt-get install -y --no-install-recommends ca-certificates curl libarchive-tools
 ## 2. Download, extract, and update SPI
 
 Run this block in the same board root terminal.
-Use `bsdtar` to extract the RPM files.
+Use `bsdtar` to extract the RPM files. Use tools version 2.2 or later.
+This version checks U-Boot code, SHA256 padding, and digest before any SPI write.
+Versions 2.1 and earlier must not be used for BPI-SINOVOIP loader restoration.
 
 ```bash
 set -e
 mkdir -m 0700 /root/bpi-m4-upgrade
 cd /root/bpi-m4-upgrade
 mkdir root
-curl -fL 'https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4/fedora-45-aarch64/11418696-bpi-m4-spi-tools/bpi-m4-spi-tools-2.1-3.git92678d6982b6.fc45.aarch64.rpm' -o tools.rpm
+curl -fL 'https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4/fedora-45-aarch64/11419362-bpi-m4-spi-tools/bpi-m4-spi-tools-2.2-1.gite218f4e1230c.fc45.aarch64.rpm' -o tools.rpm
 curl -fL 'https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4/fedora-45-aarch64/11418704-bpi-m4-spi/bpi-m4-spi-2027.01~rc3-13.git8685107b6a2d.fc45.aarch64.rpm' -o firmware.rpm
 bsdtar -xf tools.rpm -C root
 bsdtar -xf firmware.rpm -C root
