@@ -47,6 +47,8 @@ Run this block in the same board root terminal.
 Use `bsdtar` to extract the RPM files. Use tools version 2.2 or later.
 This version checks U-Boot code, SHA256 padding, and digest before any SPI write.
 Versions 2.1 and earlier must not be used for BPI-SINOVOIP loader restoration.
+The RPM URLs below are the tested builds, not a latest-version link.
+Update them only after the same checks.
 
 ```bash
 set -e
@@ -74,6 +76,7 @@ Run the next block on your **Fedora computer**, as your regular user.
 Insert the second SD card into the reader. Unmount its partitions.
 Replace `/dev/sdX` with the whole SD card device.
 The command replaces all data on that selected card.
+`make flash` asks for your sudo password to create the image and write the card.
 
 Use your public SSH key in the `cp` command. The example uses `id_ed25519.pub`.
 

@@ -361,7 +361,7 @@ now adds the required SHA256 padding and digest during original-loader restorati
 It also checks the U-Boot record before preparation, apply, and rollback.
 Tests reject the faulty prepared image even when its complete-file checksum matches.
 The native COPR package passed all 19 regression tests.
-The [original-board upgrade guide](../2026-12-01-bpi-m4-upgrade-original-board/)
+The [original-board upgrade guide]({{< relref "2026-12-01-bpi-m4-upgrade-original-board.md" >}})
 now uses that checked RPM.
 
 The USB recovery code stays separate from the normal Linux MTD updater.
