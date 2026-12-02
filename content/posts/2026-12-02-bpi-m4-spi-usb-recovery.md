@@ -4,7 +4,7 @@ title: "Recover a Banana Pi M4 after a failed SPI update"
 date: 2026-12-02
 description: "Use UART and Realtek USB rescue to restore SPI, then boot Fedora from SD. What failed, how we recovered the board, and what we fixed."
 tags: [linux, fedora, banana-pi, bpi-m4, spi, recovery]
-draft: true
+draft: false
 ---
 
 We recovered a Banana Pi M4 that could no longer start U-Boot after a SPI update.
@@ -13,9 +13,12 @@ The board then started BOPOHA U-Boot and booted Fedora 45 from SD.
 
 This procedure was tested on **RTD1395 with 2 GiB DDR4 RAM and a 16 MiB NOR chip**.
 Other RAM variants are not supported by this USB recovery CLI.
-The scope is SPI recovery and boot from SD. eMMC recovery is deferred.
+This post describes the tested SPI recovery and SD boot procedure.
+eMMC recovery is deferred. The host tool can also install or update BOPOHA SPI
+with a complete target prepared from saved data from the same board.
+It does not need an SD card in the board during USB programming.
+The command is named `restore` for all these operations.
 
-**Article status:** this post remains a draft.
 The recovery source is public under BSD 3-Clause.
 The host RPM is built from Git in the same `vorona/bpi-m4` COPR project.
 It includes the CLI and USB access rule. It contains no vendor firmware or private board images.
@@ -108,6 +111,7 @@ Run any `sudo` command yourself in the host terminal.
 ```bash
 sudo dnf copr enable vorona/bpi-m4
 sudo dnf install -y bpi-m4-spi-recovery curl screen rpm cpio
+sudo dnf upgrade --refresh bpi-m4-spi-recovery
 bpi-m4-usb-recovery --version
 ```
 
@@ -136,6 +140,9 @@ set -e
 recovery_dir="$(mktemp -d "$HOME/bpi-m4-recovery.XXXXXX")"
 curl -fL 'https://raw.githubusercontent.com/BOPOHA/BPI-M4-binaries/6b0a06034712882ef07b4d4d40c75751b08f5f30/vendor/bpi-m4/hw_setting_2DDR4_2GB_2400.bin' \
   -o "$recovery_dir/hw_setting_2DDR4_2GB_2400.bin"
+printf '%s  %s\n' \
+  dd5ce8f46ca211d387151f17a380008ae7b1854ea6c17ce35b369ed97386f2b1 \
+  "$recovery_dir/hw_setting_2DDR4_2GB_2400.bin" | sha256sum --check --strict
 ```
 
 This file has 3112 bytes and SHA256
@@ -144,23 +151,35 @@ The CLI checks this fixed identity before USB access.
 Its upstream source is the BPI-M4 vendor USB tool archive.
 Vendor redistribution terms are recorded separately in the binary repo.
 
-If the header key is not in your saved recovery set, extract the matching firmware RPM:
+If the header key is not in your saved recovery set, download and extract the
+latest published firmware RPM. Download the aarch64 package even on an Intel
+or AMD computer. The public header-format key is in that package:
 
 ```bash
 set -e
-curl -fL 'https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4/fedora-45-aarch64/11418704-bpi-m4-spi/bpi-m4-spi-2027.01~rc3-13.git8685107b6a2d.fc45.aarch64.rpm' \
-  -o "$recovery_dir/firmware.rpm"
-rpm2cpio "$recovery_dir/firmware.rpm" > "$recovery_dir/firmware.cpio"
-mkdir "$recovery_dir/firmware-root"
-(
-  cd "$recovery_dir/firmware-root"
-  cpio -idm --quiet < "$recovery_dir/firmware.cpio"
-)
+mkdir "$recovery_dir/rpms" "$recovery_dir/firmware-root"
+dnf --releasever=45 --forcearch=aarch64 --refresh \
+  --repo=copr:copr.fedorainfracloud.org:vorona:bpi-m4 \
+  download --arch=aarch64 --destdir "$recovery_dir/rpms" bpi-m4-spi
+set -- "$recovery_dir/rpms"/bpi-m4-spi-*.aarch64.rpm
+[ "$#" -eq 1 ]
+rpmkeys --checksig "$1"
+sha256sum "$1" > "$recovery_dir/RPM-SHA256SUMS"
+rpm2cpio "$1" > "$recovery_dir/firmware.cpio"
+(cd "$recovery_dir/firmware-root" &&
+  cpio -idm --quiet < "$recovery_dir/firmware.cpio")
+(cd "$recovery_dir/firmware-root" &&
+  sha256sum --check --strict usr/lib/bpi-m4/spi/SHA256SUMS)
 header_key="$recovery_dir/firmware-root/usr/lib/bpi-m4/spi/2GB/header-key.bin"
 ```
 
-These commands extract files on the computer. They do not install firmware or access the board.
+Require the RPM signature and digests to report `OK`. Stop on `NOKEY` or a failed
+check. Require every extracted file checksum to report `OK`.
+The installation step supplies the COPR signing key.
+These commands download and extract files on the computer. They do not install
+board firmware or access USB. Keep the RPM and saved hash with your recovery records.
 If you use a saved key instead, set `header_key` to that file's absolute path.
+The local restore checks below verify that the selected key can decode both images.
 
 ## 2. Check the restore plan
 
@@ -248,7 +267,16 @@ usb_device='/dev/bus/usb/001/042'
 ```
 
 USB paths change after reconnect. If the rescue device does not appear, stop and check the
-cable, power, and rescue state. Do not select SW2 position 1 for this SPI procedure.
+cable, power, and rescue state. Keep SW2 at 0 for this tested SPI write procedure.
+
+SW2 at 1 also exposes USB rescue. On 2026-12-02, `list` and `probe` passed in
+that mode with the installed `bpi-m4-usb-recovery 1.0-1.git0d2a95d09c5f.fc45`.
+The probe found bulk IN `0x81` and OUT `0x02`, each with 512-byte packets.
+It sent no Realtek command and wrote no RAM or flash.
+This confirms USB access and descriptors. SPI programming at SW2 position 1
+remains untested. The USB interface alone does not prove that the ROM selects SPI.
+Removing an SD card alone does not force a working loader into USB rescue.
+Do not erase a working loader to force rescue.
 
 ## 5. Restore SPI
 
@@ -360,9 +388,10 @@ Do not erase the only recovery copy when you prepare an SD card.
 now adds the required SHA256 padding and digest during original-loader restoration.
 It also checks the U-Boot record before preparation, apply, and rollback.
 Tests reject the faulty prepared image even when its complete-file checksum matches.
-The native COPR package passed all 19 regression tests.
+At the time of recovery, the native COPR package passed all 19 regression tests.
 The [original-board upgrade guide]({{< relref "2026-12-01-bpi-m4-upgrade-original-board.md" >}})
-now uses that checked RPM.
+now downloads the latest published firmware and tools through COPR metadata,
+checks RPM signatures, and checks the extracted file manifests.
 
 The USB recovery code stays separate from the normal Linux MTD updater.
 Its repo keeps CLI source, tests, a Makefile, a README, license notices, and RPM packaging.
@@ -377,5 +406,7 @@ Board packages in the same COPR project exclude `x86_64`.
 [COPR build 11419463](https://copr.fedorainfracloud.org/coprs/build/11419463)
 passed on both architectures. The native checks covered the static executable,
 image validation, transfer handling, and the installed udev rule.
-The packaged rule passed a syntax check. It still needs a live-device access test.
+The packaged rule passed a syntax check. The later USB probe also passed
+with the installed RPM as the active local user. That checks live USB access;
+it does not add a SPI programming test for SW2 position 1.
 USB readback and support for other RAM variants need separate work.

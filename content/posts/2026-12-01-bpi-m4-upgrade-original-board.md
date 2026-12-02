@@ -9,8 +9,8 @@ draft: false
 
 This guide upgrades the original Banana Pi M4 with RTD1395 and **2 GiB RAM**.
 Start with 64-bit Armbian or Ubuntu on the original SD card.
-The board must have a working Linux boot NOR device at `/dev/mtd0`.
-It must expose the complete 16 MiB chip.
+Linux must expose the complete 16 MiB boot NOR through MTD.
+The commands below use `/dev/mtd0` after its mapping is confirmed.
 
 The original BPI-SINOVOIP setup uses a U-Boot in SPI and a second U-Boot on SD.
 It uses Linux 4.9, or Linux 5.9 with Armbian.
@@ -38,37 +38,111 @@ Open a root terminal on the running Armbian or Ubuntu board:
 ```bash
 set -e
 apt-get update
-apt-get install -y --no-install-recommends ca-certificates curl libarchive-tools
+apt-get install -y --no-install-recommends \
+  ca-certificates curl dnf dnf-plugins-core rpm rpm2cpio cpio
 ```
 
 ## 2. Download, extract, and update SPI
 
-Run this block in the same board root terminal.
-Use `bsdtar` to extract the RPM files. Use tools version 2.2 or later.
-This version checks U-Boot code, SHA256 padding, and digest before any SPI write.
+Run each block in the same board root terminal. DNF downloads Fedora RPMs;
+it does not install them on Armbian or Ubuntu. Use tools version 2.2 or later.
+This version checks U-Boot code, SHA256 padding, and digest before a SPI write.
 Versions 2.1 and earlier must not be used for BPI-SINOVOIP loader restoration.
-The RPM URLs below are the tested builds, not a latest-version link.
-Update them only after the same checks.
+
+Download the latest published firmware and tools together. This command uses
+COPR metadata and works with DNF4 or DNF5 and the download plugin:
 
 ```bash
 set -e
-mkdir -m 0700 /root/bpi-m4-upgrade
-cd /root/bpi-m4-upgrade
-mkdir root
-curl -fL 'https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4/fedora-45-aarch64/11419362-bpi-m4-spi-tools/bpi-m4-spi-tools-2.2-1.gite218f4e1230c.fc45.aarch64.rpm' -o tools.rpm
-curl -fL 'https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4/fedora-45-aarch64/11418704-bpi-m4-spi/bpi-m4-spi-2027.01~rc3-13.git8685107b6a2d.fc45.aarch64.rpm' -o firmware.rpm
-bsdtar -xf tools.rpm -C root
-bsdtar -xf firmware.rpm -C root
-./root/usr/bin/bpi-m4-spi flash 2 /root/bpi-m4-upgrade/update /dev/mtd0
+upgrade_dir="$(mktemp -d /root/bpi-m4-upgrade.XXXXXX)"
+mkdir "$upgrade_dir/rpms" "$upgrade_dir/rpmdb" "$upgrade_dir/root"
+copr_url='https://download.copr.fedorainfracloud.org/results/vorona/bpi-m4'
+dnf --releasever=45 --forcearch=aarch64 --refresh \
+  --repofrompath="bpi-m4,$copr_url/fedora-45-aarch64" --repo=bpi-m4 \
+  download --arch=aarch64 --destdir "$upgrade_dir/rpms" \
+  bpi-m4-spi bpi-m4-spi-tools
+curl -fL "$copr_url/pubkey.gpg" -o "$upgrade_dir/copr-key.gpg"
+rpm --dbpath "$upgrade_dir/rpmdb" --import "$upgrade_dir/copr-key.gpg"
+set -- "$upgrade_dir/rpms"/bpi-m4-spi-*.aarch64.rpm
+[ "$#" -eq 2 ]
+for spi_rpm do
+  rpmkeys --dbpath "$upgrade_dir/rpmdb" --checksig "$spi_rpm"
+done
+sha256sum "$@" > "$upgrade_dir/RPM-SHA256SUMS"
+```
+
+Require signatures and digests to report `OK` for both RPMs.
+Stop on `NOKEY` or a failed check. The key database is in the work directory;
+the import does not change the system RPM database.
+Do not add `--resolve`: Fedora runtime dependencies are not needed for extraction.
+
+Extract the checked RPMs and check the installed file manifests:
+
+```bash
+for spi_rpm do
+  rpm2cpio "$spi_rpm" > "$upgrade_dir/package.cpio"
+  (cd "$upgrade_dir/root" && cpio -idm --quiet < "$upgrade_dir/package.cpio")
+done
+(cd "$upgrade_dir/root" &&
+  sha256sum --check --strict usr/lib/bpi-m4/spi/SHA256SUMS \
+    usr/share/bpi-m4-spi-tools/SHA256SUMS)
+spi_tool="$upgrade_dir/root/usr/bin/bpi-m4-spi"
+"$spi_tool" --version
+```
+
+Require every checksum to report `OK` and tools version 2.2 or later.
+The executable finds the firmware in the extracted root.
+Keep the RPMs, saved hashes, and extracted `build-info` files to identify the versions used.
+
+Confirm that `/dev/mtd0` is the complete boot NOR before you use it:
+
+```bash
+cat /proc/mtd
+readlink -f /sys/class/mtd/mtd0
+cat /sys/class/mtd/mtd0/type /sys/class/mtd/mtd0/size \
+  /sys/class/mtd/mtd0/erasesize /sys/class/mtd/mtd0/writesize
+```
+
+Require NOR on the boot SFC at `0x9801a800`, capacity 16,777,216 bytes,
+writesize 1, and an erase size of 4–64 KiB in powers of two.
+If the whole-chip node has another number, use that node below.
+Do not use an MTD partition, `/dev/mtdblock*`, SD, or eMMC.
+
+Prepare the update. This reads SPI twice and saves the original image.
+It does not erase or program the chip:
+
+```bash
+spi_mtd=/dev/mtd0
+"$spi_tool" inspect "$spi_mtd"
+"$spi_tool" prepare 2 "$upgrade_dir/update" "$spi_mtd"
+(cd "$upgrade_dir/update/stage" && sha256sum --check --strict SHA256SUMS)
+```
+
+Copy the complete private `update/` directory to another device and check its
+copied `stage/SHA256SUMS` there. Do this before the write.
+The stage contains `ORIGINAL.BIN`, `TARGET.BIN`, and the checksums.
+
+Apply the checked stage:
+
+```bash
+"$spi_tool" apply "$upgrade_dir/update/stage" "$spi_mtd"
+```
+
+Wait for `Complete 16777216-byte target verified. No reboot performed.`
+If a command fails, stop and keep the board powered on.
+After verification, shut down Linux:
+
+```bash
 poweroff
 ```
 
-The updater saves the original SPI in
-`/root/bpi-m4-upgrade/update/stage/ORIGINAL.BIN` on the original SD card.
-Keep that card and the complete private `update/` directory for recovery.
-If a command fails, stop and keep the board powered on.
+Keep the original card and the private `update/` directory for recovery.
 If Linux has no whole-chip NOR device, use the
-[UART installation guide](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/RECOVERY.md).
+[UART installation guide](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/RECOVERY.md)
+to capture and prepare the chip data.
+The [USB recovery post]({{< relref "2026-12-02-bpi-m4-spi-usb-recovery.md" >}})
+explains programming through USB with a saved backup and SPI rescue mode.
+USB programming does not need an SD card in the board during the write.
 
 ## 3. Write the Fedora SD card
 
@@ -97,7 +171,8 @@ Wait for the command to finish before removing the card.
 ## 4. Start Fedora
 
 Disconnect power from the board. Replace the original SD card with the new Fedora card.
-Connect Ethernet, then reconnect power.
+Keep SW2 at 0. Connect Ethernet and UART at 115200 baud, 8N1.
+Then reconnect power and check the U-Boot and Linux boot messages.
 
 Try the IP address from your previous SSH session first.
 DHCP can assign a different IP, even when the MAC stays the same.
@@ -129,9 +204,11 @@ The list is a local cache. It does not show every device on the network.
 If you use the board's UART root terminal, get its current MAC and IP with:
 
 ```bash
-nmcli -f GENERAL.HWADDR,IP4.ADDRESS device show end0
+nmcli device status
+nmcli -f GENERAL.HWADDR,IP4.ADDRESS device show BOARD_INTERFACE
 ```
 
+Replace `BOARD_INTERFACE` with the Ethernet interface from `nmcli device status`.
 Use the current IP in place of `BOARD_IP`:
 
 ```bash
