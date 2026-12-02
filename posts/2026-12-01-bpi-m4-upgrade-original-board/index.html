@@ -22,7 +22,9 @@ Run each block in the terminal specified by its instructions.</p><h2 id=1-instal
 </span></span></code></pre></div><h2 id=2-download-extract-and-update-spi>2. Download, extract, and update SPI</h2><p>Run this block in the same board root terminal.
 Use <code>bsdtar</code> to extract the RPM files. Use tools version 2.2 or later.
 This version checks U-Boot code, SHA256 padding, and digest before any SPI write.
-Versions 2.1 and earlier must not be used for BPI-SINOVOIP loader restoration.</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>set -e
+Versions 2.1 and earlier must not be used for BPI-SINOVOIP loader restoration.
+The RPM URLs below are the tested builds, not a latest-version link.
+Update them only after the same checks.</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>set -e
 </span></span><span style=display:flex><span>mkdir -m <span style=color:#ae81ff>0700</span> /root/bpi-m4-upgrade
 </span></span><span style=display:flex><span>cd /root/bpi-m4-upgrade
 </span></span><span style=display:flex><span>mkdir root
@@ -40,7 +42,8 @@ If Linux has no whole-chip NOR device, use the
 <a href=https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/RECOVERY.md>UART installation guide</a>.</p><h2 id=3-write-the-fedora-sd-card>3. Write the Fedora SD card</h2><p>Run the next block on your <strong>Fedora computer</strong>, as your regular user.
 Insert the second SD card into the reader. Unmount its partitions.
 Replace <code>/dev/sdX</code> with the whole SD card device.
-The command replaces all data on that selected card.</p><p>Use your public SSH key in the <code>cp</code> command. The example uses <code>id_ed25519.pub</code>.</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>set -e
+The command replaces all data on that selected card.
+<code>make flash</code> asks for your sudo password to create the image and write the card.</p><p>Use your public SSH key in the <code>cp</code> command. The example uses <code>id_ed25519.pub</code>.</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>set -e
 </span></span><span style=display:flex><span>sudo dnf install -y git make dnf5 rpm util-linux e2fsprogs qemu-user-static-aarch64
 </span></span><span style=display:flex><span>sudo systemctl restart systemd-binfmt
 </span></span><span style=display:flex><span>git clone https://github.com/BOPOHA/BPI-M4-IMAGE.git
