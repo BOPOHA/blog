@@ -8,9 +8,34 @@ This post describes the tested SPI recovery and SD boot procedure.
 eMMC recovery is deferred. The host tool can also install or update BOPOHA SPI
 with a complete target prepared from saved data from the same board.
 It does not need an SD card in the board during USB programming.
-The command is named <code>restore</code> for all these operations.</p><p>The recovery source is public under BSD 3-Clause.
+The tested backup-based procedure below uses <code>restore</code>. Version 1.1.0
+also supplies the public-file command flow described next.</p><p>The recovery source is public under BSD 3-Clause.
 The host RPM is built from Git in the same <code>vorona/bpi-m4</code> COPR project.
-It includes the CLI and USB access rule. It contains no vendor firmware or private board images.</p><h2 id=what-failed>What failed</h2><p>UART stopped in the First Stage Boot Loader (FSBL):</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>ERROR_INVALID_PARAM
+It includes the CLI and USB access rule. It contains no vendor firmware or private board images.</p><h2 id=update-usb-cli-110>Update: USB CLI 1.1.0</h2><p>Version <strong>1.1.0 or later</strong> can prepare a new SPI image without a board backup.
+Use a Fedora 45 computer and the same 2 GiB DDR4, 16 MiB NOR board variant.
+Run this package update manually on the host:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-sh data-lang=sh><span style=display:flex><span>sudo dnf copr enable vorona/bpi-m4
+</span></span><span style=display:flex><span>sudo dnf install bpi-m4-spi-recovery
+</span></span><span style=display:flex><span>sudo dnf upgrade bpi-m4-spi-recovery
+</span></span></code></pre></div><p>Continue as your regular local user:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-sh data-lang=sh><span style=display:flex><span>bpi-m4-usb-recovery --version
+</span></span><span style=display:flex><span>bpi-m4-usb-recovery prepare --output ./spi-update
+</span></span><span style=display:flex><span>bpi-m4-usb-recovery flash --stage ./spi-update/bopoha
+</span></span><span style=display:flex><span>bpi-m4-usb-recovery list
+</span></span></code></pre></div><p>Require version 1.1.0 or later. <code>prepare</code> downloads the latest signed firmware
+RPM through DNF, checks public vendor inputs, and builds the full image.
+<code>flash</code> above checks the plan only. To program SPI, use the detected device:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-sh data-lang=sh><span style=display:flex><span>bpi-m4-usb-recovery flash --stage ./spi-update/bopoha <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --write --device /dev/bus/usb/BBB/DDD
+</span></span></code></pre></div><p>Replace the device path. Use the USB rescue connection, UART confirmation,
+and boot test described below. After the first chunk, confirm exactly
+<code>start spi init.</code> only when UART shows successful initialization of the
+16 MiB NOR. Keep power connected until completion.</p><p>Use <code>build --work ./spi-update --profile stock</code> for the public vendor loader.
+Its stage is <code>./spi-update/stock</code>. The <code>stock</code> and <code>bopoha</code> profiles select
+SPI loaders. The matching SD system supplies the kernel version.</p><p><strong>These profiles erase the factory area. Their boot still needs a board
+test.</strong> The new host preparation passed with the latest signed RPM. The
+recorded hardware test in this article used a saved board image. Keep the
+backup-based <code>restore</code> procedure below for exact saved contents.
+Use a new work directory for each later update. The
+<a href=https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-INSTALL.md>USB installation guide</a>
+contains the current requirements and full command flow.</p><h2 id=what-failed>What failed</h2><p>UART stopped in the First Stage Boot Loader (FSBL):</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>ERROR_INVALID_PARAM
 </span></span><span style=display:flex><span>sha256 fail
 </span></span><span style=display:flex><span>Bootcode Array FW VerifySHA256Signature fail
 </span></span><span style=display:flex><span>ret = 0x00000093
@@ -41,8 +66,9 @@ Use the board&rsquo;s correct UART pins and open the terminal at 115200 baud, 8N
 The public <a href=https://github.com/BOPOHA/BPI-M4-binaries>BPI-M4-binaries repo</a>
 also contains no complete SPI image or private board backup.
 Neither download replaces the two complete image inputs above.</p><p>USB SPI readback is not available in this CLI. It cannot make a new backup from the failed board.
-If no trusted complete image and original backup remain, this procedure cannot continue.
-A separate recovery method, such as an external SPI programmer, is then required.</p><p>To restore the exact original BPI-SINOVOIP SPI, use your original complete backup
+If no trusted complete image remains, the backup-based procedure below cannot
+continue. Use the public-file install path above if an erased factory area
+is acceptable. It cannot reconstruct private factory settings.</p><p>To restore the exact original BPI-SINOVOIP SPI, use your original complete backup
 as both the recovery image and the backup input. Use its trusted hash for both arguments.
 After that restore, use the matching BPI-SINOVOIP Linux 4.9 or Armbian 5.9 SD setup.
 Our test restored the saved complete BOPOHA SPI image and then booted the Fedora SD card.</p><h2 id=1-install-the-recovery-cli>1. Install the recovery CLI</h2><p>Use Fedora 45 on an x86_64 or aarch64 recovery computer.
