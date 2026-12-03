@@ -1,0 +1,208 @@
+<!doctype html><html><head lang=en><meta charset=utf-8><meta http-equiv=X-UA-Compatible content="IE=edge"><title>Amazon Ergo 1.0 on Bedrock: how to test it with Claude Code and OpenCode - No.Try not. Do… or do not. There is no try.</title><meta name=viewport content="width=device-width,initial-scale=1"><meta name=description content="Ergo 1.0 is AWS's open-weights coding model. Its specs, prices, and a practical test with Claude Code and OpenCode through a local IAM-signed gateway."><meta property="og:image" content="https://blog.vorona.me/"><meta property="og:url" content="https://blog.vorona.me/posts/2026-12-03-amazon-ergo-1-0-claude-code-opencode/"><meta property="og:site_name" content="No.Try not. Do… or do not. There is no try."><meta property="og:title" content="Amazon Ergo 1.0 on Bedrock: how to test it with Claude Code and OpenCode"><meta property="og:description" content="Ergo 1.0 is AWS's open-weights coding model. Its specs, prices, and a practical test with Claude Code and OpenCode through a local IAM-signed gateway."><meta property="og:locale" content="en_US"><meta property="og:type" content="article"><meta property="article:section" content="posts"><meta property="article:published_time" content="2026-12-03T00:00:00+00:00"><meta property="article:modified_time" content="2026-12-03T00:00:00+00:00"><meta property="article:tag" content="Aws"><meta property="article:tag" content="Bedrock"><meta property="article:tag" content="Ergo"><meta property="article:tag" content="Claude-Code"><meta property="article:tag" content="Opencode"><meta property="article:tag" content="Llm"><meta name=twitter:card content="summary"><meta name=twitter:title content="Amazon Ergo 1.0 on Bedrock: how to test it with Claude Code and OpenCode"><meta name=twitter:description content="Ergo 1.0 is AWS's open-weights coding model. Its specs, prices, and a practical test with Claude Code and OpenCode through a local IAM-signed gateway."><link href=https://blog.vorona.me/css/fonts.2c2227b81b1970a03e760aa2e6121cd01f87c88586803cbb282aa224720a765f.css rel=stylesheet><link rel=stylesheet type=text/css media=screen href=https://blog.vorona.me/css/main.a87126a5d38398207e58225b2d1a9faf97f546982f44b3ffb9715a264da36c90.css></head><body><div class=content><header><div class=main><a href=https://blog.vorona.me/>No.Try not. Do… or do not. There is no try.</a></div><nav><a href=https://blog.vorona.me/>Home</a>
+<a href=https://blog.vorona.me/posts/>All posts</a>
+<a href=https://blog.vorona.me/tags/>Tags</a></nav></header><main><article><div class=post-container><div class=post-content><div class=title><h1 class=title>Amazon Ergo 1.0 on Bedrock: how to test it with Claude Code and OpenCode</h1><div class=meta>Posted on Dec 3, 2026</div></div><section class=body><p>AWS announced <strong>Amazon Ergo 1.0</strong> at re:Invent on 1 December 2026. It is an
+open-weights reasoning model for software engineering and multi-step agent
+work. You can call it through Amazon Bedrock, or download the weights and run
+it yourself.</p><p>I wanted to try it in two coding agents: <strong>Claude Code</strong> and <strong>OpenCode</strong>. There
+are two practical paths:</p><ol><li>The AWS-documented setup, which uses a Bedrock API key in
+<code>AWS_BEARER_TOKEN_BEDROCK</code>.</li><li>A local gateway that signs every request with normal AWS credentials. No
+Bedrock API key is needed.</li></ol><p>This post uses the second path with the
+<a href=https://github.com/BOPOHA/bedrock-ergo-gateway>bedrock-ergo-gateway</a> project.
+It also shows the direct OpenCode configuration for readers who prefer the
+AWS API-key path. The gateway configuration was checked with OpenCode 2.4.4,
+and the gateway test suite passes. A live Bedrock call needs your own AWS
+access.</p><h2 id=what-ergo-10-is>What Ergo 1.0 is</h2><table><thead><tr><th>Property</th><th>Value</th></tr></thead><tbody><tr><td>Architecture</td><td>Mixture-of-experts transformer, 1.1 trillion total parameters, 55 billion active per token</td></tr><tr><td>Weights</td><td>Open weights on <a href=https://huggingface.co/Amazon-FMR/Ergo>Hugging Face</a>, under the Amazon Ergo Open-Weights License</td></tr><tr><td>Context window</td><td>1M tokens; the Bedrock coding-tools guide uses <code>1048568</code></td></tr><tr><td>Max output</td><td>128K tokens (<code>131072</code>)</td></tr><tr><td>Modalities</td><td>Text input, text output</td></tr><tr><td>Reasoning</td><td>Always on. <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, and <code>max</code> are accepted; <code>none</code> returns HTTP 400</td></tr><tr><td>APIs on Bedrock</td><td>Responses, Chat Completions, Converse, InvokeModel</td></tr><tr><td>Knowledge cutoff</td><td>May 2026</td></tr><tr><td>Bedrock data handling</td><td>Zero Data Retention and Zero Operator Access; prompts and outputs are not used for training</td></tr></tbody></table><p>The base model ID is <code>amazon.ergo-1.0</code>, but it cannot be invoked directly. Use
+an inference profile:</p><table><thead><tr><th>Inference profile</th><th>Routing</th></tr></thead><tbody><tr><td><code>global.amazon.ergo-1.0</code></td><td>Global cross-Region inference</td></tr><tr><td><code>us.amazon.ergo-1.0</code></td><td>US Regions only</td></tr></tbody></table><p>On Bedrock, Ergo runs at over 400 output tokens per second. AWS also announced
+a <strong>Turbo</strong> mode at up to 2,200 tokens per second. Turbo uses Trainium3SR and
+is in limited preview; the generally available Bedrock speed is the lower
+number.</p><p>The open-weight checkpoints are large. The Hugging Face card lists 626 GB for
+MXFP4, 1.17 TB for MXFP8, and 2.22 TB for BF16. Self-hosting integrations exist
+for SGLang and vLLM. For most readers, Bedrock is the simpler test.</p><h2 id=price>Price</h2><p>Bedrock on-demand prices per million tokens are:</p><table><thead><tr><th>Inference option</th><th style=text-align:right>Input</th><th style=text-align:right>Output</th><th style=text-align:right>Cache read</th><th style=text-align:right>Cache write (30 min TTL)</th></tr></thead><tbody><tr><td>Global CRIS, Standard</td><td style=text-align:right>$1.00</td><td style=text-align:right>$3.00</td><td style=text-align:right>$0.03</td><td style=text-align:right>$1.25</td></tr><tr><td>US CRIS, Standard</td><td style=text-align:right>$1.10</td><td style=text-align:right>$3.30</td><td style=text-align:right>$0.033</td><td style=text-align:right>$1.375</td></tr></tbody></table><p>Standard, Flex, and Batch tiers have the same rate. Two details matter for
+coding agents:</p><ul><li>Reasoning tokens come out of the output budget.</li><li>Each request reserves its output limit against your Bedrock quota. A large
+<code>max_output_tokens</code> or <code>limit.output</code> can therefore cause throttling even if
+the answer is short. Start with 8192 and raise it only when needed.</li></ul><h2 id=how-it-performs>How it performs</h2><p>Amazon&rsquo;s announcement reports these results. Most evaluations were run by
+Amazon; some professional-work results came from public leaderboards.</p><table><thead><tr><th>Benchmark</th><th style=text-align:right>Ergo 1.0</th><th>Comparison reported by Amazon</th></tr></thead><tbody><tr><td>AI SWE, held-out FMR-Bench, pass@1</td><td style=text-align:right>65.4</td><td>Best open-weight; Kimi K3.1 Pro 58.6</td></tr><tr><td>DeepSWE, pass@1</td><td style=text-align:right>74.2%</td><td>Kimi 77.9%; Ergo ranked first among US open-weight models</td></tr><tr><td>FrontierSWE v2</td><td style=text-align:right>31.5</td><td>Best open-weight; GLM 5.3 30.2</td></tr><tr><td>Terminal-Bench 4.0, pass@1</td><td style=text-align:right>46.2%</td><td>Kimi 63.3%</td></tr><tr><td>Ultra Long Horizon, held-out, pass@1</td><td style=text-align:right>20.5</td><td>Best open-weight; Kimi 13.1</td></tr><tr><td>GDPval-AA 1.0, weighted</td><td style=text-align:right>86.2</td><td>Kimi 89.0; Opus 5.5 90.8</td></tr></tbody></table><p>Amazon says Ergo is the best open-weight model on its held-out tests and is
+faster and cheaper per task than Kimi K3.1 Pro there. Closed models still lead
+on several benchmarks. The Hugging Face card also says that first-attempt
+accuracy trails the strongest closed models and that general-knowledge and
+scientific-reasoning results are weaker than its coding results. Treat the
+numbers as directional, and test the model on your own repository.</p><h2 id=prerequisites>Prerequisites</h2><p>You need:</p><ul><li>An AWS account with access to Ergo in a supported Region.</li><li>An IAM identity that can invoke the model and its inference profiles.</li><li><a href=https://docs.astral.sh/uv/getting-started/installation/>uv</a>, Python 3.10
+or later, <code>make</code>, and Git for the gateway.</li><li><a href=https://code.claude.com/docs>Claude Code</a> and/or
+<a href=https://opencode.ai/docs/>OpenCode</a>.</li></ul><p>The AWS coding-tools guide gives this IAM policy for the US and Global
+profiles:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-json data-lang=json><span style=display:flex><span>{
+</span></span><span style=display:flex><span>  <span style=color:#f92672>&#34;Version&#34;</span>: <span style=color:#e6db74>&#34;2012-10-17&#34;</span>,
+</span></span><span style=display:flex><span>  <span style=color:#f92672>&#34;Statement&#34;</span>: [
+</span></span><span style=display:flex><span>    {
+</span></span><span style=display:flex><span>      <span style=color:#f92672>&#34;Effect&#34;</span>: <span style=color:#e6db74>&#34;Allow&#34;</span>,
+</span></span><span style=display:flex><span>      <span style=color:#f92672>&#34;Action&#34;</span>: [
+</span></span><span style=display:flex><span>        <span style=color:#e6db74>&#34;bedrock:InvokeModel&#34;</span>,
+</span></span><span style=display:flex><span>        <span style=color:#e6db74>&#34;bedrock:InvokeModelWithResponseStream&#34;</span>
+</span></span><span style=display:flex><span>      ],
+</span></span><span style=display:flex><span>      <span style=color:#f92672>&#34;Resource&#34;</span>: [
+</span></span><span style=display:flex><span>        <span style=color:#e6db74>&#34;arn:aws:bedrock:*:*:inference-profile/us.amazon.ergo-1.0&#34;</span>,
+</span></span><span style=display:flex><span>        <span style=color:#e6db74>&#34;arn:aws:bedrock:*:*:inference-profile/global.amazon.ergo-1.0&#34;</span>,
+</span></span><span style=display:flex><span>        <span style=color:#e6db74>&#34;arn:aws:bedrock:*::foundation-model/amazon.ergo-1.0&#34;</span>
+</span></span><span style=display:flex><span>      ]
+</span></span><span style=display:flex><span>    }
+</span></span><span style=display:flex><span>  ]
+</span></span><span style=display:flex><span>}
+</span></span></code></pre></div><p>For an SSO profile, log in first:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>aws sso login --profile YOUR_PROFILE
+</span></span><span style=display:flex><span>aws sts get-caller-identity --profile YOUR_PROFILE
+</span></span></code></pre></div><p>Check that the inference profiles are visible in your Region:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>aws bedrock list-inference-profiles --type-equals SYSTEM_DEFINED <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --query <span style=color:#e6db74>&#34;inferenceProfileSummaries[?contains(inferenceProfileId, &#39;ergo&#39;)].inferenceProfileId&#34;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --profile YOUR_PROFILE --region us-west-2
+</span></span></code></pre></div><h2 id=start-the-local-gateway>Start the local gateway</h2><p>The gateway listens on <code>127.0.0.1</code>, accepts the OpenAI Responses and Chat
+Completions routes, signs requests with SigV4, and streams the answer back. It
+uses the standard AWS credential chain, so SSO, instance roles, and temporary
+credentials work without a Bedrock API key.</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>git clone https://github.com/BOPOHA/bedrock-ergo-gateway.git
+</span></span><span style=display:flex><span>cd bedrock-ergo-gateway
+</span></span><span style=display:flex><span>cp .env.example .env
+</span></span><span style=display:flex><span>$EDITOR .env
+</span></span></code></pre></div><p>Set at least your profile, and set the Region if the profile has none:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>AWS_PROFILE<span style=color:#f92672>=</span>YOUR_PROFILE
+</span></span><span style=display:flex><span>AWS_REGION<span style=color:#f92672>=</span>us-west-2
+</span></span></code></pre></div><p>There are two start commands:</p><table><thead><tr><th>Command</th><th>Path</th><th>Default ports</th></tr></thead><tbody><tr><td><code>make run-openai</code></td><td>OpenCode → gateway → Bedrock</td><td>Gateway <code>8000</code></td></tr><tr><td><code>make run</code></td><td>Claude Code or OpenCode → LiteLLM → gateway → Bedrock</td><td>LiteLLM <code>8000</code>, gateway <code>8001</code></td></tr></tbody></table><p>Both use the same AWS credential chain. <code>make run</code> also starts a pinned LiteLLM
+proxy, which translates the Anthropic Messages API used by Claude Code.</p><h2 id=test-with-opencode>Test with OpenCode</h2><p>Start the direct gateway:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>make run-openai
+</span></span></code></pre></div><p>Keep it running. In a second terminal, create <code>opencode.json</code> in the project
+where you want to use Ergo. You can also merge this into
+<code>~/.config/opencode/opencode.json</code> for all projects.</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-json data-lang=json><span style=display:flex><span>{
+</span></span><span style=display:flex><span>  <span style=color:#f92672>&#34;$schema&#34;</span>: <span style=color:#e6db74>&#34;https://opencode.ai/config.json&#34;</span>,
+</span></span><span style=display:flex><span>  <span style=color:#f92672>&#34;model&#34;</span>: <span style=color:#e6db74>&#34;bedrock-ergo/global.amazon.ergo-1.0&#34;</span>,
+</span></span><span style=display:flex><span>  <span style=color:#f92672>&#34;providers&#34;</span>: {
+</span></span><span style=display:flex><span>    <span style=color:#f92672>&#34;bedrock-ergo&#34;</span>: {
+</span></span><span style=display:flex><span>      <span style=color:#f92672>&#34;name&#34;</span>: <span style=color:#e6db74>&#34;Bedrock Ergo Gateway&#34;</span>,
+</span></span><span style=display:flex><span>      <span style=color:#f92672>&#34;package&#34;</span>: <span style=color:#e6db74>&#34;@opencode/ai/providers/openai-compatible&#34;</span>,
+</span></span><span style=display:flex><span>      <span style=color:#f92672>&#34;settings&#34;</span>: {
+</span></span><span style=display:flex><span>        <span style=color:#f92672>&#34;baseURL&#34;</span>: <span style=color:#e6db74>&#34;http://127.0.0.1:8000/v1&#34;</span>,
+</span></span><span style=display:flex><span>        <span style=color:#f92672>&#34;apiKey&#34;</span>: <span style=color:#e6db74>&#34;sk-ergo-local&#34;</span>
+</span></span><span style=display:flex><span>      },
+</span></span><span style=display:flex><span>      <span style=color:#f92672>&#34;models&#34;</span>: {
+</span></span><span style=display:flex><span>        <span style=color:#f92672>&#34;global.amazon.ergo-1.0&#34;</span>: {
+</span></span><span style=display:flex><span>          <span style=color:#f92672>&#34;name&#34;</span>: <span style=color:#e6db74>&#34;Amazon Ergo 1.0&#34;</span>,
+</span></span><span style=display:flex><span>          <span style=color:#f92672>&#34;capabilities&#34;</span>: {
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;tools&#34;</span>: <span style=color:#66d9ef>true</span>,
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;input&#34;</span>: [<span style=color:#e6db74>&#34;text&#34;</span>],
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;output&#34;</span>: [<span style=color:#e6db74>&#34;text&#34;</span>],
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;temperature&#34;</span>: <span style=color:#66d9ef>false</span>,
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;reasoning&#34;</span>: {
+</span></span><span style=display:flex><span>              <span style=color:#f92672>&#34;supported&#34;</span>: <span style=color:#66d9ef>true</span>,
+</span></span><span style=display:flex><span>              <span style=color:#f92672>&#34;effort&#34;</span>: [<span style=color:#e6db74>&#34;low&#34;</span>, <span style=color:#e6db74>&#34;medium&#34;</span>, <span style=color:#e6db74>&#34;high&#34;</span>, <span style=color:#e6db74>&#34;xhigh&#34;</span>, <span style=color:#e6db74>&#34;max&#34;</span>]
+</span></span><span style=display:flex><span>            }
+</span></span><span style=display:flex><span>          },
+</span></span><span style=display:flex><span>          <span style=color:#f92672>&#34;compatibility&#34;</span>: {
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;maxTokensField&#34;</span>: <span style=color:#e6db74>&#34;max_completion_tokens&#34;</span>
+</span></span><span style=display:flex><span>          },
+</span></span><span style=display:flex><span>          <span style=color:#f92672>&#34;limit&#34;</span>: {
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;context&#34;</span>: <span style=color:#ae81ff>1048568</span>,
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;output&#34;</span>: <span style=color:#ae81ff>8192</span>
+</span></span><span style=display:flex><span>          },
+</span></span><span style=display:flex><span>          <span style=color:#f92672>&#34;settings&#34;</span>: {
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;reasoningEffort&#34;</span>: <span style=color:#e6db74>&#34;medium&#34;</span>
+</span></span><span style=display:flex><span>          }
+</span></span><span style=display:flex><span>        }
+</span></span><span style=display:flex><span>      }
+</span></span><span style=display:flex><span>    }
+</span></span><span style=display:flex><span>  }
+</span></span><span style=display:flex><span>}
+</span></span></code></pre></div><p>Three details in this file matter:</p><ul><li><code>max_completion_tokens</code> is the output-limit field used by the AWS Ergo Chat
+Completions examples. Do not confuse it with the Anthropic <code>max_tokens</code>
+field.</li><li><code>reasoningEffort</code> sets the default effort. The <code>capabilities.reasoning.effort</code>
+list creates the <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, and <code>max</code> variants in
+OpenCode.</li><li><code>limit.output</code> is 8192. Raise it for long answers, up to 131072, but remember
+the quota reservation.</li></ul><p>Check that OpenCode reads the configuration and lists the model:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>opencode models
+</span></span></code></pre></div><p>Then start OpenCode in your project:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>opencode
+</span></span></code></pre></div><p>Use <code>/models</code> to select <code>bedrock-ergo/global.amazon.ergo-1.0</code> in an existing
+session. A variant can also be selected as
+<code>bedrock-ergo/global.amazon.ergo-1.0#high</code>.</p><p>The same <code>opencode.json</code> works with <code>make run</code>. The base URL stays on port
+8000, but the path is then OpenCode → LiteLLM → gateway → Bedrock. With
+<code>make run-openai</code>, the gateway ignores the <code>sk-ergo-local</code> key. With <code>make run</code>,
+LiteLLM checks it. It is a local placeholder, not an AWS credential.</p><h2 id=test-with-claude-code>Test with Claude Code</h2><p>Start both services:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>make run
+</span></span></code></pre></div><p>In a second terminal:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>export ANTHROPIC_BASE_URL<span style=color:#f92672>=</span>http://127.0.0.1:8000
+</span></span><span style=display:flex><span>export ANTHROPIC_AUTH_TOKEN<span style=color:#f92672>=</span>sk-ergo-local
+</span></span><span style=display:flex><span>export ANTHROPIC_MODEL<span style=color:#f92672>=</span>global.amazon.ergo-1.0
+</span></span><span style=display:flex><span>export ANTHROPIC_SMALL_FAST_MODEL<span style=color:#f92672>=</span>global.amazon.ergo-1.0
+</span></span><span style=display:flex><span>claude
+</span></span></code></pre></div><p>Do not set <code>CLAUDE_CODE_USE_BEDROCK</code> for this setup. Claude Code talks to
+LiteLLM, and LiteLLM talks to the gateway.</p><p>There is one common trap. If <code>~/.claude/settings.json</code> has an <code>env</code> block with
+<code>CLAUDE_CODE_USE_BEDROCK=1</code>, Claude Code applies it after the shell environment.
+It then sends requests directly to Bedrock, skips the proxy, and can fail with
+<code>400 Request metadata contains a value that violates the regular expression</code>.
+A shell export cannot override that settings file. A second settings file can.</p><p>Save this as <code>claude-ergo.json</code>:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-json data-lang=json><span style=display:flex><span>{
+</span></span><span style=display:flex><span>  <span style=color:#f92672>&#34;env&#34;</span>: {
+</span></span><span style=display:flex><span>    <span style=color:#f92672>&#34;CLAUDE_CODE_USE_BEDROCK&#34;</span>: <span style=color:#e6db74>&#34;0&#34;</span>,
+</span></span><span style=display:flex><span>    <span style=color:#f92672>&#34;ANTHROPIC_BASE_URL&#34;</span>: <span style=color:#e6db74>&#34;http://127.0.0.1:8000&#34;</span>,
+</span></span><span style=display:flex><span>    <span style=color:#f92672>&#34;ANTHROPIC_AUTH_TOKEN&#34;</span>: <span style=color:#e6db74>&#34;sk-ergo-local&#34;</span>,
+</span></span><span style=display:flex><span>    <span style=color:#f92672>&#34;ANTHROPIC_MODEL&#34;</span>: <span style=color:#e6db74>&#34;global.amazon.ergo-1.0&#34;</span>,
+</span></span><span style=display:flex><span>    <span style=color:#f92672>&#34;ANTHROPIC_SMALL_FAST_MODEL&#34;</span>: <span style=color:#e6db74>&#34;global.amazon.ergo-1.0&#34;</span>
+</span></span><span style=display:flex><span>  }
+</span></span><span style=display:flex><span>}
+</span></span></code></pre></div><p>Start Claude Code with it:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>claude --settings claude-ergo.json
+</span></span></code></pre></div><p>Only that run is affected. Your normal Bedrock setup stays unchanged.</p><h2 id=quick-checks-without-an-agent>Quick checks without an agent</h2><p>Check the gateway model list:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>curl -s http://127.0.0.1:8000/v1/models
+</span></span></code></pre></div><p>Send a Responses API request. With <code>make run-openai</code>, use port 8000. With
+<code>make run</code>, the gateway is on 8001:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>curl -s http://127.0.0.1:8001/v1/responses <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  -H <span style=color:#e6db74>&#39;Content-Type: application/json&#39;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  -d <span style=color:#e6db74>&#39;{
+</span></span></span><span style=display:flex><span><span style=color:#e6db74>    &#34;model&#34;: &#34;global.amazon.ergo-1.0&#34;,
+</span></span></span><span style=display:flex><span><span style=color:#e6db74>    &#34;input&#34;: &#34;Reply with one short sentence.&#34;,
+</span></span></span><span style=display:flex><span><span style=color:#e6db74>    &#34;max_output_tokens&#34;: 8192,
+</span></span></span><span style=display:flex><span><span style=color:#e6db74>    &#34;reasoning&#34;: {&#34;effort&#34;: &#34;medium&#34;}
+</span></span></span><span style=display:flex><span><span style=color:#e6db74>  }&#39;</span>
+</span></span></code></pre></div><p>With <code>make run</code>, also test the Anthropic-compatible LiteLLM endpoint:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>curl -s http://127.0.0.1:8000/v1/messages <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  -H <span style=color:#e6db74>&#39;Authorization: Bearer sk-ergo-local&#39;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  -H <span style=color:#e6db74>&#39;Content-Type: application/json&#39;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  -H <span style=color:#e6db74>&#39;anthropic-version: 2023-06-01&#39;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  -d <span style=color:#e6db74>&#39;{
+</span></span></span><span style=display:flex><span><span style=color:#e6db74>    &#34;model&#34;: &#34;global.amazon.ergo-1.0&#34;,
+</span></span></span><span style=display:flex><span><span style=color:#e6db74>    &#34;max_tokens&#34;: 8192,
+</span></span></span><span style=display:flex><span><span style=color:#e6db74>    &#34;messages&#34;: [{&#34;role&#34;: &#34;user&#34;, &#34;content&#34;: &#34;Reply with one short sentence.&#34;}]
+</span></span></span><span style=display:flex><span><span style=color:#e6db74>  }&#39;</span>
+</span></span></code></pre></div><p>If the gateway request fails, the problem is AWS access, Region, or model ID.
+If the gateway works but the LiteLLM request fails, check the model name in the
+LiteLLM configuration. If both work but Claude Code fails, Claude Code is not
+using the proxy.</p><h2 id=direct-opencode-without-the-gateway>Direct OpenCode without the gateway</h2><p>If you prefer the AWS API-key path, create a Bedrock API key and export it:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>export AWS_BEARER_TOKEN_BEDROCK<span style=color:#f92672>=</span>YOUR_BEDROCK_API_KEY
+</span></span></code></pre></div><p>Then use this OpenCode configuration. It has the same model settings, but it
+points directly at Bedrock:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-json data-lang=json><span style=display:flex><span>{
+</span></span><span style=display:flex><span>  <span style=color:#f92672>&#34;$schema&#34;</span>: <span style=color:#e6db74>&#34;https://opencode.ai/config.json&#34;</span>,
+</span></span><span style=display:flex><span>  <span style=color:#f92672>&#34;model&#34;</span>: <span style=color:#e6db74>&#34;bedrock/global.amazon.ergo-1.0&#34;</span>,
+</span></span><span style=display:flex><span>  <span style=color:#f92672>&#34;providers&#34;</span>: {
+</span></span><span style=display:flex><span>    <span style=color:#f92672>&#34;bedrock&#34;</span>: {
+</span></span><span style=display:flex><span>      <span style=color:#f92672>&#34;name&#34;</span>: <span style=color:#e6db74>&#34;Amazon Bedrock&#34;</span>,
+</span></span><span style=display:flex><span>      <span style=color:#f92672>&#34;package&#34;</span>: <span style=color:#e6db74>&#34;@opencode/ai/providers/openai-compatible&#34;</span>,
+</span></span><span style=display:flex><span>      <span style=color:#f92672>&#34;settings&#34;</span>: {
+</span></span><span style=display:flex><span>        <span style=color:#f92672>&#34;baseURL&#34;</span>: <span style=color:#e6db74>&#34;https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1&#34;</span>,
+</span></span><span style=display:flex><span>        <span style=color:#f92672>&#34;apiKey&#34;</span>: <span style=color:#e6db74>&#34;{env:AWS_BEARER_TOKEN_BEDROCK}&#34;</span>
+</span></span><span style=display:flex><span>      },
+</span></span><span style=display:flex><span>      <span style=color:#f92672>&#34;models&#34;</span>: {
+</span></span><span style=display:flex><span>        <span style=color:#f92672>&#34;global.amazon.ergo-1.0&#34;</span>: {
+</span></span><span style=display:flex><span>          <span style=color:#f92672>&#34;name&#34;</span>: <span style=color:#e6db74>&#34;Amazon Ergo 1.0&#34;</span>,
+</span></span><span style=display:flex><span>          <span style=color:#f92672>&#34;capabilities&#34;</span>: {
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;tools&#34;</span>: <span style=color:#66d9ef>true</span>,
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;input&#34;</span>: [<span style=color:#e6db74>&#34;text&#34;</span>],
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;output&#34;</span>: [<span style=color:#e6db74>&#34;text&#34;</span>],
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;temperature&#34;</span>: <span style=color:#66d9ef>false</span>,
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;reasoning&#34;</span>: {
+</span></span><span style=display:flex><span>              <span style=color:#f92672>&#34;supported&#34;</span>: <span style=color:#66d9ef>true</span>,
+</span></span><span style=display:flex><span>              <span style=color:#f92672>&#34;effort&#34;</span>: [<span style=color:#e6db74>&#34;low&#34;</span>, <span style=color:#e6db74>&#34;medium&#34;</span>, <span style=color:#e6db74>&#34;high&#34;</span>, <span style=color:#e6db74>&#34;xhigh&#34;</span>, <span style=color:#e6db74>&#34;max&#34;</span>]
+</span></span><span style=display:flex><span>            }
+</span></span><span style=display:flex><span>          },
+</span></span><span style=display:flex><span>          <span style=color:#f92672>&#34;compatibility&#34;</span>: {
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;maxTokensField&#34;</span>: <span style=color:#e6db74>&#34;max_completion_tokens&#34;</span>
+</span></span><span style=display:flex><span>          },
+</span></span><span style=display:flex><span>          <span style=color:#f92672>&#34;limit&#34;</span>: {
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;context&#34;</span>: <span style=color:#ae81ff>1048568</span>,
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;output&#34;</span>: <span style=color:#ae81ff>8192</span>
+</span></span><span style=display:flex><span>          },
+</span></span><span style=display:flex><span>          <span style=color:#f92672>&#34;settings&#34;</span>: {
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;reasoningEffort&#34;</span>: <span style=color:#e6db74>&#34;medium&#34;</span>
+</span></span><span style=display:flex><span>          }
+</span></span><span style=display:flex><span>        }
+</span></span><span style=display:flex><span>      }
+</span></span><span style=display:flex><span>    }
+</span></span><span style=display:flex><span>  }
+</span></span><span style=display:flex><span>}
+</span></span></code></pre></div><p>This path is fine for a quick test. The gateway path avoids storing a Bedrock
+API key and uses normal AWS credential rotation instead.</p><h2 id=common-errors>Common errors</h2><table><thead><tr><th>Error</th><th>What to check</th></tr></thead><tbody><tr><td><code>Invocation of model ID amazon.ergo-1.0 with in-region isn't supported</code></td><td>Use <code>global.amazon.ergo-1.0</code> or <code>us.amazon.ergo-1.0</code>, not the base model ID</td></tr><tr><td><code>The provided model identifier is invalid</code></td><td>Region support and model access for your account</td></tr><tr><td><code>403 AccessDeniedException</code></td><td>The IAM policy on the identity that makes the call</td></tr><tr><td><code>403</code> naming <code>bedrock:InvokeModel</code> on <code>project/default</code></td><td>The Responses API also checks the default Bedrock project. Add that project ARN as a separate statement</td></tr><tr><td><code>429 ThrottlingException</code></td><td>Lower the output limit or request a quota increase</td></tr><tr><td>Empty answer with <code>finish_reason: "length"</code></td><td>Raise the output limit to at least 8192; reasoning used the whole budget</td></tr><tr><td>Claude Code shows <code>Amazon Bedrock</code> and skips the proxy</td><td><code>CLAUDE_CODE_USE_BEDROCK</code> in the <code>env</code> block of a settings file; use <code>--settings</code></td></tr></tbody></table><h2 id=caveats>Caveats</h2><ul><li>Ergo is text-only. It cannot read screenshots or diagrams.</li><li>It always reasons. Simple requests can spend tokens on reasoning before the
+answer.</li><li>It can produce plausible but wrong answers and non-working code. Run tests
+and review changes before merging.</li><li>The open-weight checkpoints are hundreds of GB to several TB. Bedrock is the
+practical way to try it unless you already have a large inference cluster.</li><li>Bedrock charges for inference. Keep an eye on the output limit and your
+quota.</li></ul><h2 id=sources>Sources</h2><ul><li><a href=https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html>AWS: Amazon Ergo-1.0 model card</a></li><li><a href=https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0-coding-tools.html>AWS: Use Amazon Ergo-1.0 with coding tools</a></li><li><a href=https://aws.amazon.com/about-aws/whats-new/2026/11/amazon-ergo-open-weight-foundation-model-amazon-bedrock/>AWS: What&rsquo;s New announcement</a></li><li><a href=https://www.aboutamazon.com/amazon-ergo>Amazon: Introducing Amazon Ergo</a></li><li><a href=https://huggingface.co/Amazon-FMR/Ergo>Hugging Face: Amazon-FMR/Ergo model card</a></li><li><a href=https://opencode.ai/docs/providers/>OpenCode: provider configuration</a> and
+<a href=https://opencode.ai/docs/config/>configuration reference</a></li><li><a href=https://github.com/BOPOHA/bedrock-ergo-gateway>BOPOHA/bedrock-ergo-gateway</a></li></ul></section><div class=post-tags><nav class="nav tags"><ul class=tags><li><a href=https://blog.vorona.me/tags/aws/>aws</a></li><li><a href=https://blog.vorona.me/tags/bedrock/>bedrock</a></li><li><a href=https://blog.vorona.me/tags/ergo/>ergo</a></li><li><a href=https://blog.vorona.me/tags/claude-code/>claude-code</a></li><li><a href=https://blog.vorona.me/tags/opencode/>opencode</a></li><li><a href=https://blog.vorona.me/tags/llm/>llm</a></li><li><a href=https://blog.vorona.me/tags/ai/>ai</a></li></ul></nav></div></div></div></article></main><footer><div style=display:flex><a class=soc href rel=me title=github><svg class="feather"><use href="https://blog.vorona.me/svg/feather-sprite.51cf5647cb1987f769b616558f2620fd9423d72058490231b391bf6aa3744b55.svg#%25!s%28%3cnil%3e%29"/></svg></a><a class=border></a><a class=soc href rel=me title=email><svg class="feather"><use href="https://blog.vorona.me/svg/feather-sprite.51cf5647cb1987f769b616558f2620fd9423d72058490231b391bf6aa3744b55.svg#%25!s%28%3cnil%3e%29"/></svg></a><a class=border></a></div><div class=footer-info>2026 Copyright © 2020–2022, Anatolii Vorona; all rights reserved. | <a href=https://github.com/athul/archie>Archie Theme</a> | Built with <a href=https://gohugo.io>Hugo</a></div></footer><script async src="https://www.googletagmanager.com/gtag/js?id=G-4NT8K1F5CV"></script><script>var doNotTrack=!1,dnt=navigator.doNotTrack||window.doNotTrack||navigator.msDoNotTrack,doNotTrack=dnt=="1"||dnt=="yes";if(!doNotTrack){window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date),gtag("config","G-4NT8K1F5CV")}</script></div></body></html>
