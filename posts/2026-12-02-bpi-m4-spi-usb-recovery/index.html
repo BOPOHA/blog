@@ -8,34 +8,47 @@ This post describes the tested SPI recovery and SD boot procedure.
 eMMC recovery is deferred. The host tool can also install or update BOPOHA SPI
 with a complete target prepared from saved data from the same board.
 It does not need an SD card in the board during USB programming.
-The tested backup-based procedure below uses <code>restore</code>. Version 1.1.0
-also supplies the public-file command flow described next.</p><p>The recovery source is public under BSD 3-Clause.
+The recorded backup-based procedure below used USB CLI 1.0.
+Use CLI 1.1.2 or later for the current public-file command flow described next.</p><p>The recovery source is public under BSD 3-Clause.
 The host RPM is built from Git in the same <code>vorona/bpi-m4</code> COPR project.
-It includes the CLI and USB access rule. It contains no vendor firmware or private board images.</p><h2 id=update-usb-cli-110>Update: USB CLI 1.1.0</h2><p>Version <strong>1.1.0 or later</strong> can prepare a new SPI image without a board backup.
-Use a Fedora 45 computer and the same 2 GiB DDR4, 16 MiB NOR board variant.
-Run this package update manually on the host:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-sh data-lang=sh><span style=display:flex><span>sudo dnf copr enable vorona/bpi-m4
+It includes the CLI and USB access rule. It contains no vendor firmware or private board images.</p><h2 id=update-usb-cli-112>Update: USB CLI 1.1.2</h2><p>Version <strong>1.1.2 or later</strong> can prepare a new SPI image without a board backup.
+Use a Fedora 45 computer and a BPI-M4 with 2 GiB DDR4 and 16 MiB NOR SPI.
+Use a USB data cable and stable board power. UART is optional. No SD card
+is needed in the board during programming. These profiles erase the factory
+area. Use a saved-image restore when the original board settings must remain.</p><p>Run this package update manually on the host:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-sh data-lang=sh><span style=display:flex><span>sudo dnf copr enable vorona/bpi-m4
 </span></span><span style=display:flex><span>sudo dnf install bpi-m4-spi-recovery
 </span></span><span style=display:flex><span>sudo dnf upgrade bpi-m4-spi-recovery
 </span></span></code></pre></div><p>Continue as your regular local user:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-sh data-lang=sh><span style=display:flex><span>bpi-m4-usb-recovery --version
 </span></span><span style=display:flex><span>bpi-m4-usb-recovery prepare --output ./spi-update
 </span></span><span style=display:flex><span>bpi-m4-usb-recovery flash --stage ./spi-update/bopoha
-</span></span><span style=display:flex><span>bpi-m4-usb-recovery list
-</span></span></code></pre></div><p>Require version 1.1.0 or later. <code>prepare</code> downloads the latest signed firmware
+</span></span></code></pre></div><p>Require version 1.1.2 or later. <code>prepare</code> downloads the latest signed firmware
 RPM through DNF, checks public vendor inputs, and builds the full image.
-<code>flash</code> above checks the plan only. To program SPI, use the detected device:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-sh data-lang=sh><span style=display:flex><span>bpi-m4-usb-recovery flash --stage ./spi-update/bopoha <span style=color:#ae81ff>\
-</span></span></span><span style=display:flex><span>  --write --device /dev/bus/usb/BBB/DDD
-</span></span></code></pre></div><p>Replace the device path. Use the USB rescue connection, UART confirmation,
-and boot test described below. After the first chunk, confirm exactly
-<code>start spi init.</code> only when UART shows successful initialization of the
-16 MiB NOR. Keep power connected until completion.</p><p>Use <code>build --work ./spi-update --profile stock</code> for the public vendor loader.
-Its stage is <code>./spi-update/stock</code>. The <code>stock</code> and <code>bopoha</code> profiles select
-SPI loaders. The matching SD system supplies the kernel version.</p><p><strong>These profiles erase the factory area. Their boot still needs a board
-test.</strong> The new host preparation passed with the latest signed RPM. The
-recorded hardware test in this article used a saved board image. Keep the
-backup-based <code>restore</code> procedure below for exact saved contents.
-Use a new work directory for each later update. The
-<a href=https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-INSTALL.md>USB installation guide</a>
-contains the current requirements and full command flow.</p><h2 id=what-failed>What failed</h2><p>UART stopped in the First Stage Boot Loader (FSBL):</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>ERROR_INVALID_PARAM
+<code>flash</code> above checks local files only. It performs no board operation.</p><p>Enter forced USB rescue:</p><ol><li>Disconnect board power and USB. Remove the SD card.</li><li>Set <strong>SW2 to 1</strong>. Hold <strong>UBOOT KEY</strong>.</li><li>Connect the board USB device port to the computer. Supply board power.</li><li>Release the key. Keep SW2 at 1 until programming completes.</li><li>Run <code>bpi-m4-usb-recovery list</code>. Require Realtek <code>0bda:1195</code>.</li></ol><p>Use the current device path from <code>list</code>:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-sh data-lang=sh><span style=display:flex><span>bpi-m4-usb-recovery flash --stage ./spi-update/bopoha <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --write --key-rescue --device /dev/bus/usb/BBB/DDD
+</span></span></code></pre></div><p><code>--key-rescue</code> confirms the physical entry steps. The CLI cannot query the
+active boot mode. SW2 at 0 with UBOOT KEY held selects NAND, and the SPI
+transfer returned final status 8 in that test. INSTALL KEY started the old
+SPI loader. SW2 at 1 with UBOOT KEY held selects forced USB. In this mode,
+the host NOR field selects SPI.</p><p>Keep board power and USB connected. No UART input is required.
+The CLI detects completion from the final USB reply. Wait for
+<code>The ROM returned status 0 for the complete SPI transfer.</code> and successful
+command exit. If the final reply times out, keep power connected. Do not
+repeat <code>flash</code> or reset USB. Use <code>bpi-m4-usb-recovery wait-spi --device PATH</code>
+to read a pending reply. This command sends no RAM or flash write command.</p><p>After completion, power off. Set SW2 to 0. Insert the matching BOPOHA SD
+card, disconnect USB data, and power on. Check Linux login through a display,
+network connection, or optional UART. USB readback is not available.
+The public-file BOPOHA test completed the USB write with status 0.
+After power-on with SW2 at 0 and no SD card, U-Boot reported revision
+<code>d1ff8e73fd12</code> and 2 GiB RAM. The SPI loader boot check passed. Linux SD
+boot was not part of this test.</p><p>Use <code>build --work ./spi-update --profile stock</code> for the public vendor loader.
+Its stage is <code>./spi-update/stock</code>. The stock profile has passed host checks;
+its board boot is untested. The <code>stock</code> and <code>bopoha</code> profiles select SPI
+loaders. The matching SD system supplies the kernel version.
+Use a new work directory for each later update.</p><p>The <a href=https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-INSTALL.md>USB installation guide</a>
+contains the current requirements and command flow. The following sections
+record the recovery test with CLI 1.0. Its automatic rescue entry and UART
+prompt are historical. For a current backup restore, use the
+<a href=https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-REFERENCE.md>USB reference</a>.</p><h2 id=what-failed>What failed</h2><p>UART stopped in the First Stage Boot Loader (FSBL):</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>ERROR_INVALID_PARAM
 </span></span><span style=display:flex><span>sha256 fail
 </span></span><span style=display:flex><span>Bootcode Array FW VerifySHA256Signature fail
 </span></span><span style=display:flex><span>ret = 0x00000093
