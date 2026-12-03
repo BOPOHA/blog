@@ -141,11 +141,13 @@ If Linux has no whole-chip NOR device, use the
 [UART installation guide](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/RECOVERY.md)
 to capture and prepare the chip data.
 The [USB recovery post]({{< relref "2026-12-02-bpi-m4-spi-usb-recovery.md" >}})
-explains backup restoration and the new USB CLI 1.1.0 command flow.
-With SPI USB rescue available, `prepare` gets the latest signed firmware and
+explains backup restoration and the USB CLI 1.1.2 command flow.
+Enter forced USB rescue with SW2 at 1 and UBOOT KEY held during power-on.
+UART is optional for USB programming. `prepare` gets the latest signed firmware and
 builds a public-file image. `flash` checks and programs that stage. No board
-backup is required for that path. It erases factory settings and still needs
-a board boot test. Use the Linux updater above to retain the chip data.
+backup is required for that path. It erases factory settings. The 2 GiB
+BOPOHA USB write and SPI loader boot check passed. The stock profile board
+boot is untested. Use the Linux updater above to retain the chip data.
 USB programming does not need an SD card in the board during the write.
 
 ## 3. Write the Fedora SD card

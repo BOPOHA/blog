@@ -17,17 +17,21 @@ This post describes the tested SPI recovery and SD boot procedure.
 eMMC recovery is deferred. The host tool can also install or update BOPOHA SPI
 with a complete target prepared from saved data from the same board.
 It does not need an SD card in the board during USB programming.
-The tested backup-based procedure below uses `restore`. Version 1.1.0
-also supplies the public-file command flow described next.
+The recorded backup-based procedure below used USB CLI 1.0.
+Use CLI 1.1.2 or later for the current public-file command flow described next.
 
 The recovery source is public under BSD 3-Clause.
 The host RPM is built from Git in the same `vorona/bpi-m4` COPR project.
 It includes the CLI and USB access rule. It contains no vendor firmware or private board images.
 
-## Update: USB CLI 1.1.0
+## Update: USB CLI 1.1.2
 
-Version **1.1.0 or later** can prepare a new SPI image without a board backup.
-Use a Fedora 45 computer and the same 2 GiB DDR4, 16 MiB NOR board variant.
+Version **1.1.2 or later** can prepare a new SPI image without a board backup.
+Use a Fedora 45 computer and a BPI-M4 with 2 GiB DDR4 and 16 MiB NOR SPI.
+Use a USB data cable and stable board power. UART is optional. No SD card
+is needed in the board during programming. These profiles erase the factory
+area. Use a saved-image restore when the original board settings must remain.
+
 Run this package update manually on the host:
 
 ```sh
@@ -42,34 +46,59 @@ Continue as your regular local user:
 bpi-m4-usb-recovery --version
 bpi-m4-usb-recovery prepare --output ./spi-update
 bpi-m4-usb-recovery flash --stage ./spi-update/bopoha
-bpi-m4-usb-recovery list
 ```
 
-Require version 1.1.0 or later. `prepare` downloads the latest signed firmware
+Require version 1.1.2 or later. `prepare` downloads the latest signed firmware
 RPM through DNF, checks public vendor inputs, and builds the full image.
-`flash` above checks the plan only. To program SPI, use the detected device:
+`flash` above checks local files only. It performs no board operation.
+
+Enter forced USB rescue:
+
+1. Disconnect board power and USB. Remove the SD card.
+2. Set **SW2 to 1**. Hold **UBOOT KEY**.
+3. Connect the board USB device port to the computer. Supply board power.
+4. Release the key. Keep SW2 at 1 until programming completes.
+5. Run `bpi-m4-usb-recovery list`. Require Realtek `0bda:1195`.
+
+Use the current device path from `list`:
 
 ```sh
 bpi-m4-usb-recovery flash --stage ./spi-update/bopoha \
-  --write --device /dev/bus/usb/BBB/DDD
+  --write --key-rescue --device /dev/bus/usb/BBB/DDD
 ```
 
-Replace the device path. Use the USB rescue connection, UART confirmation,
-and boot test described below. After the first chunk, confirm exactly
-`start spi init.` only when UART shows successful initialization of the
-16 MiB NOR. Keep power connected until completion.
+`--key-rescue` confirms the physical entry steps. The CLI cannot query the
+active boot mode. SW2 at 0 with UBOOT KEY held selects NAND, and the SPI
+transfer returned final status 8 in that test. INSTALL KEY started the old
+SPI loader. SW2 at 1 with UBOOT KEY held selects forced USB. In this mode,
+the host NOR field selects SPI.
+
+Keep board power and USB connected. No UART input is required.
+The CLI detects completion from the final USB reply. Wait for
+`The ROM returned status 0 for the complete SPI transfer.` and successful
+command exit. If the final reply times out, keep power connected. Do not
+repeat `flash` or reset USB. Use `bpi-m4-usb-recovery wait-spi --device PATH`
+to read a pending reply. This command sends no RAM or flash write command.
+
+After completion, power off. Set SW2 to 0. Insert the matching BOPOHA SD
+card, disconnect USB data, and power on. Check Linux login through a display,
+network connection, or optional UART. USB readback is not available.
+The public-file BOPOHA test completed the USB write with status 0.
+After power-on with SW2 at 0 and no SD card, U-Boot reported revision
+`d1ff8e73fd12` and 2 GiB RAM. The SPI loader boot check passed. Linux SD
+boot was not part of this test.
 
 Use `build --work ./spi-update --profile stock` for the public vendor loader.
-Its stage is `./spi-update/stock`. The `stock` and `bopoha` profiles select
-SPI loaders. The matching SD system supplies the kernel version.
+Its stage is `./spi-update/stock`. The stock profile has passed host checks;
+its board boot is untested. The `stock` and `bopoha` profiles select SPI
+loaders. The matching SD system supplies the kernel version.
+Use a new work directory for each later update.
 
-**These profiles erase the factory area. Their boot still needs a board
-test.** The new host preparation passed with the latest signed RPM. The
-recorded hardware test in this article used a saved board image. Keep the
-backup-based `restore` procedure below for exact saved contents.
-Use a new work directory for each later update. The
-[USB installation guide](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-INSTALL.md)
-contains the current requirements and full command flow.
+The [USB installation guide](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-INSTALL.md)
+contains the current requirements and command flow. The following sections
+record the recovery test with CLI 1.0. Its automatic rescue entry and UART
+prompt are historical. For a current backup restore, use the
+[USB reference](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-REFERENCE.md).
 
 ## What failed
 
