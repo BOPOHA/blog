@@ -8,9 +8,20 @@ draft: false
 ---
 
 This guide upgrades the original Banana Pi M4 with RTD1395 and **2 GiB RAM**.
-Start with 64-bit Armbian or Ubuntu on the original SD card.
-Linux must expose the complete 16 MiB boot NOR through MTD.
+The Linux procedure below starts with 64-bit Armbian or Ubuntu on the original
+SD card. Linux must expose the complete 16 MiB boot NOR through MTD.
 The commands below use `/dev/mtd0` after its mapping is confirmed.
+
+Choose the SPI installation path before you start:
+
+| Available access | SPI procedure | Factory settings |
+| --- | --- | --- |
+| Linux with the complete NOR MTD device | Use steps 1 and 2 below. | Retained. A complete backup is saved before the write. |
+| USB rescue, with or without a working SPI loader | Use the [USB installation post]({{< relref "2026-12-02-bpi-m4-spi-usb-recovery.md" >}}), then continue at step 3 below. | Erased by a public-file install. A board backup is not required. |
+
+The USB procedure uses CLI 1.1.2 or later, SW2 at 1, and UBOOT KEY held
+during power-on. It does not require UART, an SD card, or Linux on the board.
+A Fedora computer prepares the latest image and programs SPI through USB.
 
 The original BPI-SINOVOIP setup uses a U-Boot in SPI and a second U-Boot on SD.
 It uses Linux 4.9, or Linux 5.9 with Armbian.
@@ -137,18 +148,12 @@ poweroff
 ```
 
 Keep the original card and the private `update/` directory for recovery.
-If Linux has no whole-chip NOR device, use the
-[UART installation guide](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/RECOVERY.md)
-to capture and prepare the chip data.
-The [USB recovery post]({{< relref "2026-12-02-bpi-m4-spi-usb-recovery.md" >}})
-explains backup restoration and the USB CLI 1.1.2 command flow.
-Enter forced USB rescue with SW2 at 1 and UBOOT KEY held during power-on.
-UART is optional for USB programming. `prepare` gets the latest signed firmware and
-builds a public-file image. `flash` checks and programs that stage. No board
-backup is required for that path. It erases factory settings. The 2 GiB
-BOPOHA USB write and SPI loader boot check passed. The stock profile board
-boot is untested. Use the Linux updater above to retain the chip data.
-USB programming does not need an SD card in the board during the write.
+If Linux has no complete NOR MTD device, use the
+[USB installation post]({{< relref "2026-12-02-bpi-m4-spi-usb-recovery.md" >}}).
+Its public-file image erases factory settings. To preserve those settings,
+use a saved complete image or the
+[UART capture guide](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/RECOVERY.md).
+Do not apply the Linux commands to a partial MTD device.
 
 ## 3. Write the Fedora SD card
 
@@ -171,14 +176,25 @@ cp "$HOME/.ssh/id_ed25519.pub" user-config/home/fedora/.ssh/authorized_keys
 make flash DEVICE=/dev/sdX
 ```
 
-`make flash` creates the image from Fedora and COPR RPMs, then writes the card.
-Wait for the command to finish before removing the card.
+`make flash` builds a missing image from Fedora and COPR RPMs, then writes
+the card. It reuses an existing nonempty image. To change the image
+configuration, use a new image path or remove the old generated image first.
+Wait for successful command completion before removing the card.
+
+For an optional readback check, run manually with the same device:
+
+```bash
+sudo cmp -n "$(stat -c %s out/fedora-bpi-m4.img)" out/fedora-bpi-m4.img /dev/sdX
+```
+
+A zero exit status means that the written image bytes match.
 
 ## 4. Start Fedora
 
 Disconnect power from the board. Replace the original SD card with the new Fedora card.
-Keep SW2 at 0. Connect Ethernet and UART at 115200 baud, 8N1.
-Then reconnect power and check the U-Boot and Linux boot messages.
+Keep SW2 at 0. Connect Ethernet. Disconnect the USB data cable and reconnect board power
+without holding a key. Use SSH to check Linux boot. UART at 115200 baud,
+8N1 is optional for boot messages and a root terminal.
 
 Try the IP address from your previous SSH session first.
 DHCP can assign a different IP, even when the MAC stays the same.
