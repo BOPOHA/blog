@@ -15,33 +15,30 @@ It includes the CLI and USB access rule. It contains no vendor firmware or priva
 Use a Fedora 45 computer and a BPI-M4 with 2 GiB DDR4 and 16 MiB NOR SPI.
 Use a USB data cable and stable board power. UART is optional. No SD card
 is needed in the board during programming. These profiles erase the factory
-area. Use a saved-image restore when the original board settings must remain.</p><p>Run this package update manually on the host:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-sh data-lang=sh><span style=display:flex><span>sudo dnf copr enable vorona/bpi-m4
+area. Use a saved-image restore when the original board settings must remain.</p><p>For first installation, run these commands manually on the host:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-sh data-lang=sh><span style=display:flex><span>sudo dnf copr enable vorona/bpi-m4
 </span></span><span style=display:flex><span>sudo dnf install bpi-m4-spi-recovery
-</span></span><span style=display:flex><span>sudo dnf upgrade bpi-m4-spi-recovery
+</span></span></code></pre></div><p>If the CLI is already installed, update it instead:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-sh data-lang=sh><span style=display:flex><span>sudo dnf upgrade --refresh bpi-m4-spi-recovery
 </span></span></code></pre></div><p>Continue as your regular local user:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-sh data-lang=sh><span style=display:flex><span>bpi-m4-usb-recovery --version
-</span></span><span style=display:flex><span>bpi-m4-usb-recovery prepare --output ./spi-update
-</span></span><span style=display:flex><span>bpi-m4-usb-recovery flash --stage ./spi-update/bopoha
+</span></span><span style=display:flex><span>usb_work<span style=color:#f92672>=</span><span style=color:#e6db74>&#34;</span>$HOME<span style=color:#e6db74>/bpi-m4-spi-</span><span style=color:#66d9ef>$(</span>date +%Y%m%d-%H%M%S<span style=color:#66d9ef>)</span><span style=color:#e6db74>&#34;</span>
+</span></span><span style=display:flex><span>bpi-m4-usb-recovery prepare --output <span style=color:#e6db74>&#34;</span>$usb_work<span style=color:#e6db74>&#34;</span>
 </span></span></code></pre></div><p>Require version 1.1.2 or later. <code>prepare</code> downloads the latest signed firmware
 RPM through DNF, checks public vendor inputs, and builds the full image.
-<code>flash</code> above checks local files only. It performs no board operation.</p><p>Enter forced USB rescue:</p><ol><li>Disconnect board power and USB. Remove the SD card.</li><li>Set <strong>SW2 to 1</strong>. Hold <strong>UBOOT KEY</strong>.</li><li>Connect the board USB device port to the computer. Supply board power.</li><li>Release the key. Keep SW2 at 1 until programming completes.</li><li>Run <code>bpi-m4-usb-recovery list</code>. Require Realtek <code>0bda:1195</code>.</li></ol><p>Use the current device path from <code>list</code>:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-sh data-lang=sh><span style=display:flex><span>bpi-m4-usb-recovery flash --stage ./spi-update/bopoha <span style=color:#ae81ff>\
+<code>prepare</code> performs no board operation. The write command checks all
+files again before it accesses the board.</p><p>Enter forced USB rescue:</p><ol><li>Disconnect board power and USB. Remove the SD card.</li><li>Set <strong>SW2 to 1</strong>. Hold <strong>UBOOT KEY</strong>.</li><li>Connect the board USB device port to the computer. Supply board power.</li><li>Release the key. Keep SW2 at 1 until programming completes.</li><li>Run <code>bpi-m4-usb-recovery list</code>. Require Realtek <code>0bda:1195</code>.</li></ol><p>Use the current device path from <code>list</code>:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-sh data-lang=sh><span style=display:flex><span>bpi-m4-usb-recovery flash --stage <span style=color:#e6db74>&#34;</span>$usb_work<span style=color:#e6db74>/bopoha&#34;</span> <span style=color:#ae81ff>\
 </span></span></span><span style=display:flex><span>  --write --key-rescue --device /dev/bus/usb/BBB/DDD
-</span></span></code></pre></div><p><code>--key-rescue</code> confirms the physical entry steps. The CLI cannot query the
-active boot mode. SW2 at 0 with UBOOT KEY held selects NAND, and the SPI
-transfer returned final status 8 in that test. INSTALL KEY started the old
-SPI loader. SW2 at 1 with UBOOT KEY held selects forced USB. In this mode,
-the host NOR field selects SPI.</p><p>Keep board power and USB connected. No UART input is required.
+</span></span></code></pre></div><p><code>--key-rescue</code> confirms the physical entry steps above.</p><p>Keep board power and USB connected. No UART input is required.
 The CLI detects completion from the final USB reply. Wait for
 <code>The ROM returned status 0 for the complete SPI transfer.</code> and successful
-command exit. If the final reply times out, keep power connected. Do not
-repeat <code>flash</code> or reset USB. Use <code>bpi-m4-usb-recovery wait-spi --device PATH</code>
-to read a pending reply. This command sends no RAM or flash write command.</p><p>After completion, power off. Set SW2 to 0. Insert the matching BOPOHA SD
-card, disconnect USB data, and power on. Check Linux login through a display,
+command exit. The final reply can take up to 15 minutes.</p><p>After completion, power off. Set SW2 to 0. Insert the matching BOPOHA SD
+card, disconnect USB data, and power on without holding a key. Check Linux login through a display,
 network connection, or optional UART. USB readback is not available.
 The public-file BOPOHA test completed the USB write with status 0.
 After power-on with SW2 at 0 and no SD card, U-Boot reported revision
 <code>d1ff8e73fd12</code> and 2 GiB RAM. The SPI loader boot check passed. Linux SD
-boot was not part of this test.</p><p>Use <code>build --work ./spi-update --profile stock</code> for the public vendor loader.
-Its stage is <code>./spi-update/stock</code>. The stock profile has passed host checks;
+boot was not part of this test.</p><p>For a timeout or failed command, use the
+<a href=https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-REFERENCE.md#timeouts-and-verification>USB reference</a>.
+Keep power connected until you follow those instructions.</p><p>Optional: use <code>build --work "$usb_work" --profile stock</code> for the public vendor loader.
+Its stage is <code>$usb_work/stock</code>. The stock profile has passed host checks;
 its board boot is untested. The <code>stock</code> and <code>bopoha</code> profiles select SPI
 loaders. The matching SD system supplies the kernel version.
 Use a new work directory for each later update.</p><p>The <a href=https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-INSTALL.md>USB installation guide</a>
