@@ -1,0 +1,147 @@
+<!doctype html><html><head lang=en><meta charset=utf-8><meta http-equiv=X-UA-Compatible content="IE=edge"><title>Three speeds of agentic coding: spend reasoning where it pays - No.Try not. Do… or do not. There is no try.</title><meta name=viewport content="width=device-width,initial-scale=1"><meta name=description content="A practical token budget for coding agents: cheap one-shot tasks, routine infrastructure work, and deep architecture sessions. Effort levels, model choice, context hygiene, and prompt caching in Claude Code and OpenCode."><meta property="og:image" content="https://blog.vorona.me/"><meta property="og:url" content="https://blog.vorona.me/posts/2026-12-03-coding-agent-token-budget-three-speeds/"><meta property="og:site_name" content="No.Try not. Do… or do not. There is no try."><meta property="og:title" content="Three speeds of agentic coding: spend reasoning where it pays"><meta property="og:description" content="A practical token budget for coding agents: cheap one-shot tasks, routine infrastructure work, and deep architecture sessions. Effort levels, model choice, context hygiene, and prompt caching in Claude Code and OpenCode."><meta property="og:locale" content="en_US"><meta property="og:type" content="article"><meta property="article:section" content="posts"><meta property="article:published_time" content="2026-12-03T00:00:00+00:00"><meta property="article:modified_time" content="2026-12-03T00:00:00+00:00"><meta property="article:tag" content="Claude-Code"><meta property="article:tag" content="Opencode"><meta property="article:tag" content="Llm"><meta property="article:tag" content="Ai"><meta property="article:tag" content="Tokens"><meta property="article:tag" content="Productivity"><meta name=twitter:card content="summary"><meta name=twitter:title content="Three speeds of agentic coding: spend reasoning where it pays"><meta name=twitter:description content="A practical token budget for coding agents: cheap one-shot tasks, routine infrastructure work, and deep architecture sessions. Effort levels, model choice, context hygiene, and prompt caching in Claude Code and OpenCode."><link href=https://blog.vorona.me/css/fonts.2c2227b81b1970a03e760aa2e6121cd01f87c88586803cbb282aa224720a765f.css rel=stylesheet><link rel=stylesheet type=text/css media=screen href=https://blog.vorona.me/css/main.a87126a5d38398207e58225b2d1a9faf97f546982f44b3ffb9715a264da36c90.css></head><body><div class=content><header><div class=main><a href=https://blog.vorona.me/>No.Try not. Do… or do not. There is no try.</a></div><nav><a href=https://blog.vorona.me/>Home</a>
+<a href=https://blog.vorona.me/posts/>All posts</a>
+<a href=https://blog.vorona.me/tags/>Tags</a></nav></header><main><article><div class=post-container><div class=post-content><div class=title><h1 class=title>Three speeds of agentic coding: spend reasoning where it pays</h1><div class=meta>Posted on Dec 3, 2026</div></div><section class=body><p>The <a href=https://blog.vorona.me/posts/2026-12-03-amazon-ergo-1-0-claude-code-opencode/>previous post</a>
+ended with two caveats that matter for daily work: Ergo always reasons, and
+reasoning tokens come out of the output budget. That raises a useful question.
+How much reasoning does a task actually need?</p><p>Not every task deserves the same budget. I split my work into three cases:</p><ol><li><strong>Simple, one-shot tasks</strong>: rewrite a paragraph, rename a symbol, review a
+small PR. I want an answer, not a deliberation.</li><li><strong>Routine engineering</strong>: add a service to Terragrunt/HCL by copying an
+existing one, or add an endpoint to a web service. The pattern is already in
+the repository; the agent mostly has to follow it.</li><li><strong>Research and design</strong>: a new project, an architecture decision, a migration
+plan. Here deep reasoning is the point, and paying for it is correct.</li></ol><p>This post is about matching the model, the reasoning effort, and the session
+habits to each case. The examples use Claude Code and OpenCode, and the same
+ideas apply to Ergo through the gateway from the previous post.</p><h2 id=what-actually-costs-tokens>What actually costs tokens</h2><p>Before tuning reasoning, it helps to know where the tokens go.</p><p>Three things set the price of a token: the model, whether it is input or output,
+and whether it is cached. Output costs roughly 5x input on Claude models, and
+thinking tokens are billed as output. On Ergo, the Global Standard prices are
+$1.00 per million input tokens and $3.00 per million output tokens.</p><p>The part that surprises people is volume, not price. A coding agent does not
+send your prompt once. It sends the whole conversation again on every step:
+system prompt, tool definitions, <code>CLAUDE.md</code>, every file it read, every command
+output, and your messages. One small fix can take five requests, and each
+request carries everything before it.</p><p>Prompt caching makes those re-reads cheap. A cache read costs a fraction of
+normal input; on Ergo it is $0.03 per million tokens against $1.00 for input.
+But cheap is not free, and the cached content still occupies the context window.
+The practical conclusion is:</p><ul><li><strong>Reasoning effort controls the expensive output tokens.</strong></li><li><strong>Context hygiene controls the large volume of input tokens.</strong></li><li><strong>Model choice multiplies both.</strong></li></ul><p>Lowering effort while leaving a bloated session untouched only solves the
+smaller half of the bill.</p><h2 id=measure-first>Measure first</h2><p>Do not guess. Both tools can show where the tokens went.</p><p>In Claude Code:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>/usage
+</span></span><span style=display:flex><span>/context
+</span></span></code></pre></div><p><code>/usage</code> shows session tokens and cost, and on subscription plans it breaks
+usage down by skill, subagent, plugin, and MCP server. It also flags patterns
+such as long context or frequent cache misses. <code>/context</code> shows what is loaded
+before you have typed anything. Run it once in a fresh session; the result is
+often a large <code>CLAUDE.md</code> and MCP servers you forgot about.</p><p>In OpenCode:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>opencode stats --days <span style=color:#ae81ff>7</span> --models
+</span></span><span style=display:flex><span>opencode stats --days <span style=color:#ae81ff>7</span> --cost --json
+</span></span><span style=display:flex><span>opencode stats --days <span style=color:#ae81ff>7</span> --project .
+</span></span></code></pre></div><p>Save a baseline before changing habits, then compare after a week. Cost figures
+from a local tool are estimates; your provider bill is the final word.</p><h2 id=case-1-simple-one-shot-tasks>Case 1: simple, one-shot tasks</h2><p>Examples: rewrite a function comment, convert a config format, review a small
+PR, explain an error message.</p><p>The right default here is a cheaper model and low effort. You are going to read
+the result immediately, so extra deliberation adds latency and output tokens
+without adding much value.</p><p>Claude Code:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>/model haiku
+</span></span><span style=display:flex><span>/effort low
+</span></span></code></pre></div><p>For a one-shot review from the shell:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>claude -p <span style=color:#e6db74>&#34;Review the current diff for correctness bugs. Skip style.&#34;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  --model sonnet --effort low
+</span></span></code></pre></div><p>For scripted runs, add hard limits: <code>--max-turns</code> and, with <code>-p</code>,
+<code>--max-budget-usd</code>. A task that should take three steps should not be allowed to
+turn into thirty.</p><p>OpenCode has the same idea through variants and one-shot runs:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span>opencode run --model bedrock-ergo/global.amazon.ergo-1.0#low <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>  <span style=color:#e6db74>&#34;Rewrite this error message to be clearer&#34;</span>
+</span></span></code></pre></div><p>For recurring small jobs, define a subagent with a cheap model instead of
+letting it inherit the main session&rsquo;s model:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-markdown data-lang=markdown><span style=display:flex><span>---
+</span></span><span style=display:flex><span><span style=color:#f92672>description</span>: <span style=color:#ae81ff>Reviews changed files for correctness only</span>
+</span></span><span style=display:flex><span><span style=color:#f92672>mode</span>: <span style=color:#ae81ff>subagent</span>
+</span></span><span style=display:flex><span><span style=color:#f92672>model</span>: <span style=color:#ae81ff>bedrock-ergo/global.amazon.ergo-1.0#low</span>
+</span></span><span style=display:flex><span>---
+</span></span><span style=display:flex><span>
+</span></span><span style=display:flex><span>Review the current changes. Report only bugs and regressions, with file and
+</span></span><span style=display:flex><span>line references. Skip style and refactoring suggestions.
+</span></span></code></pre></div><p>One caveat about &ldquo;turning thinking off&rdquo;. On Opus 5.5, Sonnet 5.5, Haiku 5.5,
+Fable, and Ergo, thinking cannot be disabled. Effort is the control. On older
+models with a fixed thinking budget, <code>MAX_THINKING_TOKENS=0</code> can disable
+thinking for a session; adaptive-reasoning models ignore a nonzero budget. Do
+not copy that variable into an Ergo setup and expect <code>none</code> to work: Ergo
+returns HTTP 400 for it.</p><h2 id=case-2-routine-engineering>Case 2: routine engineering</h2><p>Examples: add a new service to the infrastructure by copying an existing
+Terragrunt stack, or add an endpoint next to ten similar endpoints.</p><p>This is the case where a medium budget pays for itself. The model needs to read
+the local pattern, make a consistent change, and verify it. Too little
+reasoning produces a plausible copy with the wrong names. Too much produces a
+redesign of a module you only wanted to extend.</p><p>The biggest savings here are not in the effort setting. They are in the prompt
+and the feedback loop:</p><ul><li><strong>Point at the pattern.</strong> Name the service or endpoint to copy and the exact
+differences. &ldquo;Add a <code>billing</code> service like <code>orders</code>, same queue and alarms,
+but with the retention value from <code>common.hcl</code>&rdquo; beats &ldquo;add a new service&rdquo;.</li><li><strong>Attach files with <code>@</code> instead of making the agent search for them.</strong> The
+file lands in the first request, so there is no grep-and-read detour.</li><li><strong>Give it a check.</strong> A <code>terragrunt validate</code>, a unit test, a lint command, or
+an OpenAPI diff. When the agent can verify its own work, you stop paying for
+correction rounds.</li><li><strong>Keep team procedures in skills, not in every prompt.</strong> A &ldquo;new service&rdquo;
+skill that describes your module layout, naming rules, and required tags
+loads only when used. The same text in <code>CLAUDE.md</code> is paid for on every
+unrelated task.</li></ul><p>A short plan is cheap insurance for anything touching more than two or three
+files. In Claude Code, use plan mode before implementation, or ask for a file
+list first. A plan costs a few hundred tokens; a wrong multi-file diff costs the
+implementation, the revert, and the second attempt.</p><p>For OpenCode, the built-in <code>plan</code> agent explores without editing normal project
+files, and <code>build</code> is the normal coding agent. A useful split is to plan with a
+stronger model and implement with a cheaper one.</p><h2 id=case-3-research-planning-and-architecture>Case 3: research, planning, and architecture</h2><p>This is where you should stop optimizing and buy the reasoning. A new project
+layout, a data model, a security boundary, or a migration strategy can be wrong
+in ways that are expensive to discover later.</p><p>Use the high end deliberately:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>/effort high
+</span></span><span style=display:flex><span>/effort xhigh
+</span></span><span style=display:flex><span>/effort max
+</span></span></code></pre></div><p><code>max</code> is for a hard problem you want worked through without you, such as a
+security review. On ordinary tasks it tends to overthink, so do not leave it on
+as a default. If only one message needs deep reasoning, put <code>ultrathink</code> in that
+prompt instead of changing the session setting.</p><p>Claude Code also has <code>opusplan</code>: Opus during plan mode, Sonnet for execution.
+That matches the shape of the work. Spend the strong reasoning on the plan, then
+let a cheaper model carry it out.</p><p>A pattern that works well:</p><ol><li>Start a research session with high effort. Ask the agent to interview you
+until the requirements are clear, then write <code>SPEC.md</code>.</li><li>Review and edit the spec yourself. This is the highest-leverage step.</li><li>Start a fresh session with medium effort and implement from the spec.</li><li>Use a separate reviewer, or a fresh session, to compare the result against
+the spec.</li></ol><p>The fresh session matters. The research conversation contains dead ends and
+alternatives you rejected. The implementation only needs the decisions.</p><h2 id=settings-that-apply-to-all-three-cases>Settings that apply to all three cases</h2><h3 id=clear-between-unrelated-tasks>Clear between unrelated tasks</h3><p><code>/clear</code> costs nothing and stops the next task from re-reading the previous
+one. <code>/rename</code> first if you want to resume later. Use <code>/compact</code> with a focus
+when you are continuing the same task and need the history summarized:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-text data-lang=text><span style=display:flex><span>/compact keep the API changes, the test commands, and the open failures
+</span></span></code></pre></div><p>Compaction reads the whole conversation to summarize it, so it is itself a
+large request. Prefer <code>/clear</code> when you do not need continuity.</p><h3 id=change-model-and-effort-at-cheap-moments>Change model and effort at cheap moments</h3><p>The prompt cache is keyed on the request prefix, and model and effort are part
+of that key. Switching either in the middle of a long conversation re-prefills
+the whole history at full price. The cheap moments are the start of a session
+or right after <code>/clear</code>. This does not mean never switch; it means decide the
+budget before you start, not after forty turns.</p><h3 id=keep-the-base-context-small>Keep the base context small</h3><p><code>CLAUDE.md</code> loads at every session start and rides along on every request. Keep
+it under roughly 200 lines and limit it to what the agent cannot discover from
+the code: build commands, deploy rules, misleading directories, team decisions.
+Move workflow-specific instructions into skills, which load on demand.</p><p>MCP servers also add tool names and instructions. Disable the ones you are not
+using, and prefer a CLI such as <code>gh</code> or <code>aws</code> when it does the same job without
+a tool listing.</p><h3 id=keep-noisy-output-out-of-the-conversation>Keep noisy output out of the conversation</h3><p>Test output, build logs, and <code>git log</code> stay in the context for the rest of the
+session. Use quiet flags and targeted commands. Put the two or three commands
+you run all day in <code>CLAUDE.md</code>, with the quiet flags you would type yourself.</p><p>For commands that are still noisy, a hook can filter output before the model
+sees it. This Claude Code <code>PreToolUse</code> hook keeps only the last 100 lines of a
+test run:</p><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-json data-lang=json><span style=display:flex><span>{
+</span></span><span style=display:flex><span>  <span style=color:#f92672>&#34;hooks&#34;</span>: {
+</span></span><span style=display:flex><span>    <span style=color:#f92672>&#34;PreToolUse&#34;</span>: [
+</span></span><span style=display:flex><span>      {
+</span></span><span style=display:flex><span>        <span style=color:#f92672>&#34;matcher&#34;</span>: <span style=color:#e6db74>&#34;Bash&#34;</span>,
+</span></span><span style=display:flex><span>        <span style=color:#f92672>&#34;hooks&#34;</span>: [
+</span></span><span style=display:flex><span>          {
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;type&#34;</span>: <span style=color:#e6db74>&#34;command&#34;</span>,
+</span></span><span style=display:flex><span>            <span style=color:#f92672>&#34;command&#34;</span>: <span style=color:#e6db74>&#34;~/.claude/hooks/filter-test-output.sh&#34;</span>
+</span></span><span style=display:flex><span>          }
+</span></span><span style=display:flex><span>        ]
+</span></span><span style=display:flex><span>      }
+</span></span><span style=display:flex><span>    ]
+</span></span><span style=display:flex><span>  }
+</span></span><span style=display:flex><span>}
+</span></span></code></pre></div><div class=highlight><pre tabindex=0 style=color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-text-size-adjust:none><code class=language-bash data-lang=bash><span style=display:flex><span><span style=color:#75715e>#!/bin/bash
+</span></span></span><span style=display:flex><span>input<span style=color:#f92672>=</span><span style=color:#66d9ef>$(</span>cat<span style=color:#66d9ef>)</span>
+</span></span><span style=display:flex><span>cmd<span style=color:#f92672>=</span><span style=color:#66d9ef>$(</span>echo <span style=color:#e6db74>&#34;</span>$input<span style=color:#e6db74>&#34;</span> | jq -r <span style=color:#e6db74>&#39;.tool_input.command&#39;</span><span style=color:#66d9ef>)</span>
+</span></span><span style=display:flex><span>
+</span></span><span style=display:flex><span>pattern<span style=color:#f92672>=</span><span style=color:#e6db74>&#39;^(npm test|pytest|go test)( [^;&amp;|&lt;&gt;`$#\\[:cntrl:]]*)?$&#39;</span>
+</span></span><span style=display:flex><span><span style=color:#66d9ef>if</span> <span style=color:#f92672>[[</span> <span style=color:#e6db74>&#34;</span>$cmd<span style=color:#e6db74>&#34;</span> <span style=color:#f92672>=</span>~ $pattern <span style=color:#f92672>]]</span>; <span style=color:#66d9ef>then</span>
+</span></span><span style=display:flex><span>  filtered_cmd<span style=color:#f92672>=</span><span style=color:#e6db74>&#34;</span>$cmd<span style=color:#e6db74> 2&gt;&amp;1 | tail -n 100&#34;</span>
+</span></span><span style=display:flex><span>  echo <span style=color:#e6db74>&#34;</span>$input<span style=color:#e6db74>&#34;</span> | jq --arg filtered <span style=color:#e6db74>&#34;</span>$filtered_cmd<span style=color:#e6db74>&#34;</span> <span style=color:#ae81ff>\
+</span></span></span><span style=display:flex><span>    <span style=color:#e6db74>&#39;{hookSpecificOutput: {hookEventName: &#34;PreToolUse&#34;, updatedInput: (.tool_input + {command: $filtered})}}&#39;</span>
+</span></span><span style=display:flex><span><span style=color:#66d9ef>else</span>
+</span></span><span style=display:flex><span>  echo <span style=color:#e6db74>&#34;{}&#34;</span>
+</span></span><span style=display:flex><span><span style=color:#66d9ef>fi</span>
+</span></span></code></pre></div><p>Subagents are the other option: the verbose output stays in the child context
+and only a summary returns. They are not free, because the child runs its own
+requests, so give simple subagents a cheaper model.</p><h3 id=watch-work-that-runs-while-you-are-not-typing>Watch work that runs while you are not typing</h3><p>A scheduled loop, a goal check, or a background agent can send full-context
+requests while the session is idle. Each one carries the whole conversation.
+Stop loops you no longer need, and do not leave an agent team running for a
+task that a single session can finish.</p><h2 id=a-simple-default-policy>A simple default policy</h2><table><thead><tr><th>Case</th><th>Claude Code</th><th>OpenCode</th><th>Reasoning</th><th>Verification</th></tr></thead><tbody><tr><td>Rewrite, small PR review</td><td><code>haiku</code> or <code>sonnet</code>, <code>/effort low</code></td><td><code>#low</code>, <code>opencode run</code></td><td>Minimal</td><td>You read the result</td></tr><tr><td>Terragrunt/HCL copy, new endpoint</td><td><code>sonnet</code>, default <code>medium</code></td><td>default variant, <code>build</code> agent</td><td>Enough to follow the pattern</td><td><code>validate</code>, tests, lint</td></tr><tr><td>Architecture, new project</td><td><code>opus</code>, <code>opusplan</code>, or <code>fable</code>; <code>/effort high</code> or <code>xhigh</code></td><td><code>#high</code> or <code>#max</code>, <code>plan</code> then <code>build</code></td><td>Deliberate and deep</td><td>Spec review plus tests</td></tr><tr><td>One hard question in routine work</td><td><code>ultrathink</code> in that prompt</td><td>switch variant for that run</td><td>One-off</td><td>Normal checks</td></tr></tbody></table><p>Two rules keep the table honest. First, match the model to the job, not to your
+habit; leaving the strongest model as the default for everything is one of the
+most common causes of surprise spend. Second, low effort does not remove the
+need for review. A cheap wrong answer is still wrong.</p><h2 id=caveats>Caveats</h2><ul><li>The exact model names and effort levels change. Check <code>/model</code>, <code>/effort</code>, and
+<code>opencode models</code> in your own installation.</li><li>A lower effort level can miss edge cases. Use it where you are reviewing every
+result anyway, not for unattended work.</li><li>Cache behavior depends on the provider and the plan. A subscription, an API
+key, and Bedrock do not have the same cache lifetime.</li><li>Local cost figures are estimates. Measure a baseline, change one habit, and
+compare against your provider bill.</li></ul><p>The goal is not to use fewer tokens everywhere. It is to stop spending deep
+reasoning on work that is already decided, and to spend it freely on the work
+that is not.</p><h2 id=sources>Sources</h2><ul><li><a href=https://code.claude.com/docs/en/costs>Claude Code: Manage costs effectively</a></li><li><a href=https://code.claude.com/docs/en/model-config>Claude Code: Model configuration</a></li><li><a href=https://code.claude.com/docs/en/best-practices>Claude Code: Best practices</a></li><li><a href=https://claude.com/blog/maximizing-the-value-of-your-claude-code-sessions>Claude: Maximizing the value of your Claude Code sessions</a></li><li><a href=https://platform.claude.com/docs/en/build-with-claude/effort>Claude Platform: Effort</a></li><li><a href=https://opencode.ai/docs/models/>OpenCode: Models and variants</a></li><li><a href=https://opencode.ai/docs/agents/>OpenCode: Agents</a></li><li><a href=https://opencode.ai/docs/cli/>OpenCode: CLI and stats</a></li><li><a href=https://opencode.ai/docs/config/>OpenCode: Configuration</a></li></ul></section><div class=post-tags><nav class="nav tags"><ul class=tags><li><a href=https://blog.vorona.me/tags/claude-code/>claude-code</a></li><li><a href=https://blog.vorona.me/tags/opencode/>opencode</a></li><li><a href=https://blog.vorona.me/tags/llm/>llm</a></li><li><a href=https://blog.vorona.me/tags/ai/>ai</a></li><li><a href=https://blog.vorona.me/tags/tokens/>tokens</a></li><li><a href=https://blog.vorona.me/tags/productivity/>productivity</a></li><li><a href=https://blog.vorona.me/tags/bedrock/>bedrock</a></li></ul></nav></div></div></div></article></main><footer><div style=display:flex><a class=soc href rel=me title=github><svg class="feather"><use href="https://blog.vorona.me/svg/feather-sprite.51cf5647cb1987f769b616558f2620fd9423d72058490231b391bf6aa3744b55.svg#%25!s%28%3cnil%3e%29"/></svg></a><a class=border></a><a class=soc href rel=me title=email><svg class="feather"><use href="https://blog.vorona.me/svg/feather-sprite.51cf5647cb1987f769b616558f2620fd9423d72058490231b391bf6aa3744b55.svg#%25!s%28%3cnil%3e%29"/></svg></a><a class=border></a></div><div class=footer-info>2026 Copyright © 2020–2022, Anatolii Vorona; all rights reserved. | <a href=https://github.com/athul/archie>Archie Theme</a> | Built with <a href=https://gohugo.io>Hugo</a></div></footer><script async src="https://www.googletagmanager.com/gtag/js?id=G-4NT8K1F5CV"></script><script>var doNotTrack=!1,dnt=navigator.doNotTrack||window.doNotTrack||navigator.msDoNotTrack,doNotTrack=dnt=="1"||dnt=="yes";if(!doNotTrack){window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date),gtag("config","G-4NT8K1F5CV")}</script></div></body></html>
