@@ -18,6 +18,15 @@ leaderboard. They are a reproducible check of three things that matter to me:
 does the model call tools, does it finish the task, and what does it cost in
 memory and time?
 
+All the tooling is in one repository:
+[BOPOHA/local-coder-mlx](https://github.com/BOPOHA/local-coder-mlx). It has the
+`Makefile` that installs oMLX and starts the server (`make`, `make qwen4`,
+`make serve MODEL=...`), the smoke and cache tests (`make test`,
+`make cache-test`), an example OpenCode config, and the standalone OpenCode test
+runner with the four prompts and the fixture used below. The older
+`mlx_lm.server` setup from the previous post is the second commit in that
+repository's history.
+
 ## Three changes at once
 
 ### 1. The models are different
