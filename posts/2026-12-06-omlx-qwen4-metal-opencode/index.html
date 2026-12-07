@@ -7,7 +7,14 @@ just smaller dense networks in a 4-bit format.</p><p>I use the same machine: an 
 OpenCode 2.2.7. The tests are small, single runs. They are not a model
 leaderboard. They are a reproducible check of three things that matter to me:
 does the model call tools, does it finish the task, and what does it cost in
-memory and time?</p><h2 id=three-changes-at-once>Three changes at once</h2><h3 id=1-the-models-are-different>1. The models are different</h3><p>The easy way to run a model locally used to be &ldquo;take a dense model and quantize
+memory and time?</p><p>All the tooling is in one repository:
+<a href=https://github.com/BOPOHA/local-coder-mlx>BOPOHA/local-coder-mlx</a>. It has the
+<code>Makefile</code> that installs oMLX and starts the server (<code>make</code>, <code>make qwen4</code>,
+<code>make serve MODEL=...</code>), the smoke and cache tests (<code>make test</code>,
+<code>make cache-test</code>), an example OpenCode config, and the standalone OpenCode test
+runner with the four prompts and the fixture used below. The older
+<code>mlx_lm.server</code> setup from the previous post is the second commit in that
+repository&rsquo;s history.</p><h2 id=three-changes-at-once>Three changes at once</h2><h3 id=1-the-models-are-different>1. The models are different</h3><p>The easy way to run a model locally used to be &ldquo;take a dense model and quantize
 it&rdquo;. The two models I use now are more interesting than that.</p><p><strong>Qwen3-Coder-30B-A3B-Instruct-4bit</strong> is a mixture-of-experts model. It has about
 30B parameters, but only about 3B are active for a token. The 4-bit MLX build is
 about 16.8 GB, which leaves room for a useful KV cache on a 32 GB machine.</p><p><strong>Qwen4-35B-A3B-oQ3e-mtp</strong> combines several ideas:</p><ul><li>35B parameters with about 3B active, plus a 20B n-gram embedding and a 2B
