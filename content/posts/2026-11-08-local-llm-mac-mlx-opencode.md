@@ -11,6 +11,12 @@ doc. My laptop is a Mac with an M1 Max and 32 GB of RAM. This post is
 what I learned: which models fit, how fast they are, and why OpenCode needed a
 fix before a local model could use it.
 
+> **Update (2026-12-06):** I have moved this setup from `mlx_lm.server` to
+> oMLX 0.8.5. The new post, [oMLX on a 32 GB Mac: Qwen4, Metal memory, and
+> standalone OpenCode tests]({{< relref "2026-12-06-omlx-qwen4-metal-opencode.md" >}}),
+> covers the new MoE/hybrid models, Metal kernels, SSD offload, memory/KV-cache
+> numbers, and repeatable OpenCode tests.
+
 All numbers below are from my own machine, on AC power, with small samples. Treat
 them as rough. Where I guessed, I say so.
 
@@ -24,7 +30,8 @@ The stack is small:
 - A Makefile, so that `make qwen38` creates the virtualenv and starts the server.
 
 Any tool that speaks the OpenAI API can use it. For me, that tool is
-[OpenCode](https://opencode.ai) (v2.2.6).
+[OpenCode](https://opencode.ai) (v2.2.6 at the time of writing; v2.2.7 in the
+follow-up tests).
 
 ## Which model fits in 32 GB?
 
