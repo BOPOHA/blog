@@ -8,10 +8,15 @@ fix before a local model could use it."><meta property="og:image" content="https
 only for simple daily tasks: read a few files, edit a few lines, write a short
 doc. My laptop is a Mac with an M1 Max and 32 GB of RAM. This post is
 what I learned: which models fit, how fast they are, and why OpenCode needed a
-fix before a local model could use it.</p><p>All numbers below are from my own machine, on AC power, with small samples. Treat
+fix before a local model could use it.</p><blockquote><p><strong>Update (2026-12-06):</strong> I have moved this setup from <code>mlx_lm.server</code> to
+oMLX 0.8.5. The new post, <a href=https://blog.vorona.me/posts/2026-12-06-omlx-qwen4-metal-opencode/>oMLX on a 32 GB Mac: Qwen4, Metal memory, and
+standalone OpenCode tests</a>,
+covers the new MoE/hybrid models, Metal kernels, SSD offload, memory/KV-cache
+numbers, and repeatable OpenCode tests.</p></blockquote><p>All numbers below are from my own machine, on AC power, with small samples. Treat
 them as rough. Where I guessed, I say so.</p><h2 id=the-setup>The setup</h2><p>The stack is small:</p><ul><li><a href=https://github.com/ml-explore/mlx>MLX</a> and <code>mlx-lm</code> (0.32.2), on Python 3.14.</li><li><code>mlx_lm.server</code>, which gives an <strong>OpenAI-compatible HTTP endpoint</strong> on
 <code>http://127.0.0.1:8080/v1</code>.</li><li>A Makefile, so that <code>make qwen38</code> creates the virtualenv and starts the server.</li></ul><p>Any tool that speaks the OpenAI API can use it. For me, that tool is
-<a href=https://opencode.ai>OpenCode</a> (v2.2.6).</p><h2 id=which-model-fits-in-32-gb>Which model fits in 32 GB?</h2><p>macOS lets the GPU use only part of the RAM (roughly 65-75% by default). So a
+<a href=https://opencode.ai>OpenCode</a> (v2.2.6 at the time of writing; v2.2.7 in the
+follow-up tests).</p><h2 id=which-model-fits-in-32-gb>Which model fits in 32 GB?</h2><p>macOS lets the GPU use only part of the RAM (roughly 65-75% by default). So a
 model of 29 GB does not &ldquo;fit in 32 GB&rdquo; in practice.</p><table><thead><tr><th>Model</th><th>Size</th><th>Verdict</th></tr></thead><tbody><tr><td>Qwen3.8-27B, 4-bit</td><td>about 16 GB</td><td><strong>Works.</strong> 15.5 GB peak memory in my test</td></tr><tr><td>Qwen3.8-27B, 8-bit</td><td>about 29 GB</td><td>Too tight</td></tr><tr><td>Qwen3.8 Flash-Next</td><td>81 GB and up</td><td>Does not fit</td></tr><tr><td>Qwen2.5-Coder-14B, 4-bit</td><td>about 8 GB</td><td>Works, faster</td></tr><tr><td>DeepSeek-R1-Distill-Qwen-14B, 4-bit</td><td>about 8 GB</td><td>Works, but see below</td></tr></tbody></table><p>Flash-Next surprised me. The name sounds small. It is a mixture-of-experts model
 with about 177 billion parameters, and the smallest MLX build I found is a 2-bit
 one of 81 GB. <strong>Check the size on Hugging Face before you download.</strong></p><h2 id=the-first-crash>The first crash</h2><p>The server died with <code>[METAL] Command buffer execution failed: Insufficient Memory</code>. The log showed the cause: the <strong>prompt cache</strong> had grown to 7.4 GB, on
