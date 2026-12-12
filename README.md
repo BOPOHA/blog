@@ -34,7 +34,9 @@ Pull requests build and test. Main pushes and manual main runs deploy
 through the production environment, which permits only main.
 
 The environment supplies `AWS_DEPLOY_ROLE_ARN`, `S3_BUCKET`, and
-`CF_DISTRIBUTION_ID`. GitHub OIDC supplies temporary AWS credentials.
+`CF_DISTRIBUTION_ID`. Repository variables supply `AWS_REGION`,
+`HUGO_VERSION`, `HUGO_EXTENDED`, `BUILD_OUTPUT_DIR`, and `DEPLOY_ENVIRONMENT`.
+The infrastructure deployment stack manages these settings. GitHub OIDC supplies temporary AWS credentials.
 No AWS access key is stored in GitHub. The job uploads `public/` and
 invalidates the CDN. Generated files use revalidation cache headers.
 
