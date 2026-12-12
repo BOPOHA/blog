@@ -57,4 +57,4 @@ The analytics control does not control those services.
 
 See [Google's privacy policy](https://policies.google.com/privacy) and
 [AWS's privacy notice](https://aws.amazon.com/privacy/).
-For questions, contact the author through the GitHub link in the site menu.
+For questions, use the [blog repository](https://github.com/BOPOHA/blog).
