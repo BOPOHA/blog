@@ -11,7 +11,7 @@
   </div>
   <p><a href="{{ "privacy/" | relURL }}">Privacy</a> · <button type="button" data-privacy-settings>Privacy settings</button></p>
   <div class="footer-info">
-    {{ dateFormat "2006" now }} {{ with .Site.Copyright }} {{ . }} | {{ end }} <a
+    {{ with .Site.Copyright }}Copyright &copy; {{ dateFormat "2006" now }} {{ . }} | {{ end }} <a
       href="https://github.com/athul/archie">Archie Theme</a> | Built with <a href="https://gohugo.io">Hugo</a>
   </div>
 </footer>
