@@ -7,10 +7,10 @@ copyright = "Copyright © 2020–2022, Anatolii Vorona; all rights reserved."
 canonifyurls = true
 pagination.pagerSize = 4
 enableRobotsTXT = true
-googleAnalytics = "G-4NT8K1F5CV"
-googleAnalyticsAsync = true
     
 [params]
+    analyticsId = "G-4NT8K1F5CV"
+    customCSS = ["css/regional-consent.css"]
 
     description = "Hugo is a general-purpose website framework. Technically speaking, Hugo is a static site generator. Unlike systems that dynamically build a page with each visitor request, Hugo builds pages when you create or update your content. Since websites are viewed far more often than they are edited, Hugo is designed to provide an optimal viewing experience for your website’s end users and an ideal writing experience for website authors."
     mainSection = "posts"

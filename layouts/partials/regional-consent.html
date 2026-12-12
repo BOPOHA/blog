@@ -1,0 +1,12 @@
+<section hidden data-regional-consent
+  data-storage-key="blog-vorona-me-analytics-consent-v1"
+  data-google-id="{{ .Site.Params.analyticsId }}"
+  data-google-mode="ga4"
+  aria-labelledby="analytics-consent-title">
+  <h2 id="analytics-consent-title">Optional analytics</h2>
+  <p>Allow Google Analytics to measure visits and site use?
+    <a href="{{ "privacy/" | relURL }}">Read the privacy policy</a>.</p>
+  <button type="button" data-consent="denied">Essential only</button>
+  <button type="button" data-consent="granted">Allow analytics</button>
+</section>
+<script src="{{ "js/regional-consent.js" | relURL }}"></script>
