@@ -2,26 +2,33 @@
 layout: post
 title: "Upgrade the original Banana Pi M4 to Fedora 45"
 date: 2026-12-01T00:29:38+01:00
-description: "Download the SPI updater, install BOPOHA U-Boot, write a Fedora SD card, and start the original BPI-M4."
+description: "Use the recommended USB method to install BOPOHA SPI from a Fedora computer, then write an SD card and start Fedora 45."
 tags: [linux, fedora, banana-pi, bpi-m4, spi]
 draft: false
 ---
 
 This guide upgrades the original Banana Pi M4 with RTD1395 and **2 GiB RAM**.
-The Linux procedure below starts with 64-bit Armbian or Ubuntu on the original
-SD card. Linux must expose the complete 16 MiB boot NOR through MTD.
-The commands below use `/dev/mtd0` after its mapping is confirmed.
+**Recommended: use the [SPI USB installation guide]({{< relref "2026-12-02-bpi-m4-spi-usb-recovery.md" >}}).**
+Prepare and program SPI from a Fedora laptop or desktop computer.
+The board does not need to boot U-Boot or Linux first.
+After the USB installation, continue at [step 3](#3-write-the-fedora-sd-card)
+below to prepare the Fedora SD card.
 
-Choose the SPI installation path before you start:
+Choose the SPI installation method before you start:
 
 | Available access | SPI procedure | Factory settings |
 | --- | --- | --- |
-| Linux with the complete NOR MTD device | Use steps 1 and 2 below. | Retained. A complete backup is saved before the write. |
-| USB rescue, with or without a working SPI loader | Use the [USB installation post]({{< relref "2026-12-02-bpi-m4-spi-usb-recovery.md" >}}), then continue at step 3 below. | Erased by a public-file install. A board backup is not required. |
+| Fedora laptop or desktop with USB access to the board | **Recommended:** use the [SPI USB installation guide]({{< relref "2026-12-02-bpi-m4-spi-usb-recovery.md" >}}), then continue at step 3 below. | Erased by a public-file install. A board backup is not required. |
+| Linux on the board with the complete NOR MTD device | Alternative: use steps 1 and 2 below. | Retained. A complete backup is saved before the write. |
 
 The USB procedure uses CLI 1.1.2 or later, SW2 at 1, and UBOOT KEY held
 during power-on. It does not require UART, an SD card, or Linux on the board.
 A Fedora computer prepares the latest image and programs SPI through USB.
+
+Steps 1 and 2 describe the alternative Linux MTD method.
+They require 64-bit Armbian or Ubuntu on the original SD card.
+Linux must expose the complete 16 MiB boot NOR through MTD.
+The commands use `/dev/mtd0` after its mapping is confirmed.
 
 The original BPI-SINOVOIP setup uses a U-Boot in SPI and a second U-Boot on SD.
 It uses Linux 4.9, or Linux 5.9 with Armbian.
@@ -31,8 +38,9 @@ Both boot paths still use the board's original early boot components.
 
 COPR compiles BOPOHA U-Boot from source. The firmware RPM contains that loader,
 not a complete SPI chip image. The build does not use prebuilt BPI-SINOVOIP boot binaries.
-On the board, the updater reads SPI. It retains boot code, DDR memory records,
-the First Stage Boot Loader (FSBL), and factory data.
+For the Linux MTD method, the updater reads SPI on the board.
+It retains boot code, DDR memory records, the First Stage Boot Loader (FSBL),
+and factory data.
 It combines these bytes with BOPOHA U-Boot to make a complete target image.
 It then erases and programs only the blocks that differ, and verifies the complete chip.
 This is selective SPI flashing. See [how the SPI update works](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/SPI-UPDATE.md).

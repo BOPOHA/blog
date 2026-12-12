@@ -2,10 +2,22 @@
 layout: post
 title: "Install, update, or recover Banana Pi M4 SPI through USB"
 date: 2026-12-02
-description: "Prepare the latest BOPOHA SPI, program it through USB without UART, and boot Fedora from SD. Includes the tested recovery results."
+description: "The recommended SPI installation method: prepare and program BOPOHA SPI from a Fedora laptop or desktop without booting the board first."
 tags: [linux, fedora, banana-pi, bpi-m4, spi, recovery]
 draft: false
 ---
+
+**This is the recommended method to install or update BOPOHA SPI.**
+Prepare the image and run all programming commands on a Fedora laptop or
+desktop computer. The board does not need to boot U-Boot or Linux first.
+Use this method for a first installation, an update, or recovery after a boot failure.
+
+After SPI installation, follow the
+[Fedora SD image guide]({{< relref "2026-12-12-bpi-m4-fedora-sd-image.md" >}})
+to build a new image, write and verify the card, and start the board.
+The [original-board upgrade guide]({{< relref "2026-12-01-bpi-m4-upgrade-original-board.md" >}})
+also gives an alternative Linux MTD method for a working board when you
+need to retain factory settings.
 
 We recovered a Banana Pi M4 that could no longer start U-Boot after a SPI update.
 We used the Realtek USB rescue interface to restore a saved complete SPI image.
@@ -68,6 +80,17 @@ RPM through DNF, checks public vendor inputs, and builds the full image.
 `prepare` performs no board operation. The write command checks all
 files again before it accesses the board.
 
+### Find UBOOT KEY and SW2
+
+![Banana Pi M4 top and underside: UBOOT KEY and SW2 Boot SEL Switch](https://docs.banana-pi.org/picture/banana_pi_bpi-m4_interface.jpg)
+
+Image source: [Banana Pi documentation](https://docs.banana-pi.org/picture/banana_pi_bpi-m4_interface.jpg).
+UBOOT KEY is on the top, beside INSTALL KEY. SW2 is on the underside,
+beside the microSD slot. The image labels it **Boot SEL Switch**.
+The image shows a 1 GB model. This procedure requires the 2 GiB DDR4 model.
+Use the board markings to select SW2 position **1 for forced USB rescue**
+and **0 for normal boot**.
+
 Enter forced USB rescue:
 
 1. Disconnect board power and USB. Remove the SD card.
@@ -90,8 +113,10 @@ The CLI detects completion from the final USB reply. Wait for
 `The ROM returned status 0 for the complete SPI transfer.` and successful
 command exit. The final reply can take up to 15 minutes.
 
-After completion, power off. Set SW2 to 0. Insert the matching BOPOHA SD
-card, disconnect USB data, and power on without holding a key.
+After completion, power off. If you need a Fedora SD card, use
+the [Fedora SD image guide]({{< relref "2026-12-12-bpi-m4-fedora-sd-image.md" >}}).
+Set SW2 to 0. Insert the matching BOPOHA SD card, disconnect USB data,
+and power on without holding a key.
 Check Linux login through a display, network connection, or optional UART.
 USB readback is not available.
 The public-file BOPOHA test completed the USB write with status 0.
