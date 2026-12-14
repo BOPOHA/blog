@@ -2,6 +2,7 @@
 layout: post
 title: "Create a Fedora 45 SD image for the original Banana Pi M4"
 date: 2026-12-12
+lastmod: 2026-12-14
 description: "Build a new Fedora SD image on a laptop or desktop, add your SSH key, write and verify the card, and start the original BPI-M4."
 tags: [linux, fedora, banana-pi, bpi-m4, sd-card]
 draft: false
@@ -239,6 +240,24 @@ No output and exit status zero mean that the image bytes match.
 If reading, writing, or comparison fails, stop and check the card and reader.
 Do not start the board with an incomplete image.
 
+If you use a USB hub, check its power and cable after an I/O error.
+Connect the reader directly to the computer if necessary.
+Correct the connection and check the selected device again before you repeat
+the write. Require successful completion and a successful comparison.
+
+### Build and flash demo
+
+![Terminal demo: add an SSH public key, build a 1 GiB image, and write and verify a 32 GB SD card](/images/bpi-m4-sd-image-build.gif)
+
+This animation uses sample output. It shows SSH public key setup, a full-size
+SD partition, the image build, a failed write, a connection check, and a
+successful retry with a readback comparison.
+The example card reports `29.2G` before and after the write.
+Its root partition changes from `29.2G` to `1023M`.
+The 1 GiB image uses 1 MiB before the partition start.
+The animation uses the repository's default image path.
+The commands in this guide use a new image path for each build.
+
 ## 5. Start the board and connect
 
 Complete the
@@ -322,6 +341,91 @@ Keep the partition start unchanged. If Linux cannot refresh the mounted
 partition size after successful partition growth, restart the board.
 Then run `sudo resize2fs /dev/mmcblk0p1`.
 The filesystem UUID stays unchanged.
+
+## 7. Check the running system over UART
+
+![UART demo: U-Boot, Fedora boot, SD expansion, four CPUs, RAM, package installation, USB, Ethernet, and reboot](/images/bpi-m4-sd-image-uart.gif)
+
+This animation uses selected output captured from the 2 GiB BPI-M4.
+Delays and repeated progress lines are shortened.
+It shows the U-Boot extlinux menu, Linux startup, and Fedora UART root login.
+It then shows SD expansion, package installation, hardware checks, network
+traffic, and the return to U-Boot after reboot.
+The CPU, RAM, and later disk usage section comes from a second capture as
+`fedora`. Real MAC addresses and captured IP addresses are removed.
+The board interface name `end0` stays visible.
+
+### CPU, RAM, and SD capacity
+
+Check these values in the board terminal:
+
+```sh
+cat /proc/cpuinfo
+free -h
+df -h /
+```
+
+The capture contains these results:
+
+| Check | Captured result |
+| --- | --- |
+| CPU count | Four processor entries: `0`, `1`, `2`, and `3`. |
+| Physical RAM | U-Boot reports `2 GiB`. |
+| Linux RAM total | `free -h` reports `1.9Gi`. |
+| RAM use in the later capture | `89Mi` used and `1.8Gi` available. |
+| Swap | `0B`. |
+| SD root partition | `1023M` before expansion and `29.2G` after expansion. |
+| Later root filesystem usage | `29G` total, `522M` used, and `27G` available. |
+
+Linux mounts `/dev/mmcblk0p1` read/write.
+The online filesystem expansion and package installation both complete.
+These results show writes to the SD root.
+The separate eMMC device, `/dev/mmcblk1`, is reported as read-only.
+
+### Install packages and list devices
+
+Run these commands in the board terminal as `fedora`:
+
+```sh
+sudo dnf install pciutils iputils usbutils -y
+lsblk
+lsusb
+lspci
+```
+
+The capture shows successful installation of the diagnostic packages.
+USB enumeration lists a Linux root hub, a Terminus 7-port hub, and a Realtek
+802.11ac USB network device.
+The PCI check reports `Cannot find any working access method.`
+PCI enumeration is unavailable in this capture.
+
+### Check Ethernet traffic
+
+The captured Ethernet interface is `end0`.
+Use `nmcli device status` to check the interface name on your board.
+Replace `PUBLIC_IP` below with a reachable public IP address:
+
+```sh
+nmcli device status
+nmcli -f CAPABILITIES.SPEED device show end0
+ping -c 4 PUBLIC_IP
+```
+
+The capture shows a connected Ethernet interface at `100 Mb/s`.
+All four ping requests receive replies, with `0%` packet loss.
+It also shows a completed 100 MiB HTTP download in about nine seconds.
+
+## 8. Check reboot over UART
+
+Run this command in the board terminal:
+
+```sh
+sudo reboot
+```
+
+The capture shows filesystem synchronization, a read-only remount, and reset.
+The board returns through FSBL to BOPOHA U-Boot and loads the kernel again.
+The capture ends at that point. It does not contain a second OS login.
 
 For later package updates and boot fallback, use the
 [kernel update guide](https://github.com/BOPOHA/BPI-M4-COPR/blob/main/docs/KERNEL-UPDATES.md).
